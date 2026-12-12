@@ -1101,8 +1101,10 @@ fn hops_of(known: &Known, hashes: &[&[u8]], flooded: bool) -> Vec<meshctl_api::R
 /// the radio knows whose key starts so, and the one it most likely is.
 fn routes_of(mesh: &Mesh, rows: Vec<crate::store::RouteRow>) -> Vec<meshctl_api::MessageRoute> {
     let known = known_nodes(mesh);
+    let attempts = attempts(&rows);
     rows.into_iter()
-        .map(|row| {
+        .zip(attempts)
+        .map(|(row, attempt)| {
             let size = usize::try_from(row.hash_size).unwrap_or(1).max(1);
             let hashes: Vec<&[u8]> = row.path.chunks(size).collect();
             meshctl_api::MessageRoute {
@@ -1112,7 +1114,28 @@ fn routes_of(mesh: &Mesh, rows: Vec<crate::store::RouteRow>) -> Vec<meshctl_api:
                 rssi: row.rssi,
                 scope: row.scope,
                 at: row.at,
+                attempt,
             }
+        })
+        .collect()
+}
+
+/// Which of its sender's tries each copy is of, from 1, in the order they
+/// came, each try a packet of its own: none unless copies of more than one
+/// came, nor for a copy whose packet was not kept.
+fn attempts(rows: &[crate::store::RouteRow]) -> Vec<Option<u32>> {
+    let mut tries: Vec<i64> = Vec::new();
+    for key in rows.iter().filter_map(|row| row.packet_key) {
+        if !tries.contains(&key) {
+            tries.push(key);
+        }
+    }
+    rows.iter()
+        .map(|row| {
+            row.packet_key
+                .filter(|_| tries.len() > 1)
+                .and_then(|key| tries.iter().position(|k| *k == key))
+                .and_then(|at| u32::try_from(at + 1).ok())
         })
         .collect()
 }
@@ -1168,6 +1191,9 @@ async fn keep_route(
         Some(region) => Some(region_name(store, radio, mesh, region).await?),
     };
     let row = crate::store::RouteRow {
+        // As SQLite keeps integers, its bits as they are.
+        #[allow(clippy::cast_possible_wrap)]
+        packet_key: Some(route.packet_key as i64),
         path: route.hops.concat(),
         hash_size: route
             .hops
@@ -7080,6 +7106,32 @@ fn meshcore_own_key(mesh: &Mesh) -> Option<[u8; 32]> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_senders_tries_are_told_apart_from_copies() {
+        let copy = |packet_key: Option<i64>| crate::store::RouteRow {
+            packet_key,
+            path: Vec::new(),
+            hash_size: 1,
+            flooded: false,
+            snr: None,
+            rssi: None,
+            scope: None,
+            at: 0,
+        };
+        // Two tries along the same path: each its own.
+        assert_eq!(
+            attempts(&[copy(Some(7)), copy(Some(-3))]),
+            [Some(1), Some(2)]
+        );
+        // Copies of one packet, however many: no tries to tell.
+        assert_eq!(attempts(&[copy(Some(7)), copy(Some(7))]), [None, None]);
+        // A try heard twice, and another; one kept before keys were.
+        assert_eq!(
+            attempts(&[copy(Some(7)), copy(Some(9)), copy(Some(7)), copy(None)]),
+            [Some(1), Some(2), Some(1), None]
+        );
+    }
 
     #[test]
     fn a_meshcore_reading_is_charted_as_a_meshtastic_one() {

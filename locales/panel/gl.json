@@ -1575,6 +1575,7 @@
   "route_hint": "Cada copia que chegou e por onde: os repetidores desde o lado de quen o enviou ata esta radio.",
   "route_echoes_hint": "As copias da túa mensaxe que esta radio oíu ao ser repetida, e por onde.",
   "route_straight": "Directo, sen repetidores",
+  "route_attempt": "Intento {n}",
   "route_direct": "Por unha ruta coñecida",
   "route_unknown": "Un repetidor que esta radio non coñece",
   "route_many": "{n} posibles ({hash})",

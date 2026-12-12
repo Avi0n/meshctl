@@ -455,6 +455,10 @@ pub enum RawInfo {
 pub struct Route {
     /// The message it is a copy of.
     pub packet_id: u32,
+    /// The packet it is a copy of, by what it carries: a sender's tries at a
+    /// direct message go each as a packet of its own, a packet's copies all
+    /// alike.
+    pub packet_key: u64,
     /// The hashes of the repeaters it went through, from its sender's side;
     /// none for one heard straight, or sent along a path.
     pub hops: Vec<Vec<u8>>,

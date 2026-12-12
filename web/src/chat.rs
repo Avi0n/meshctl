@@ -2301,6 +2301,19 @@ pub fn RouteList(
                 } else {
                     String::new()
                 };
+                // Which of its sender's tries, when it tried more than once:
+                // the same way twice is not two ways.
+                let way = match route.attempt {
+                    Some(n) => {
+                        let attempt = t_string!(i18n, route_attempt).replace("{n}", &n.to_string());
+                        if way.is_empty() {
+                            attempt
+                        } else {
+                            format!("{attempt} · {way}")
+                        }
+                    }
+                    None => way,
+                };
                 let mut facts: Vec<String> = Vec::new();
                 if let Some(snr) = route.snr {
                     facts.push(format!("{snr:.1} dB"));

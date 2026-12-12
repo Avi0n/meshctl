@@ -2590,6 +2590,11 @@ pub struct MessageRoute {
     pub scope: Option<String>,
     /// When it was heard, in seconds since the epoch.
     pub at: i64,
+    /// Which of its sender's tries it is a copy of, from 1, as each try at a
+    /// direct message goes as a packet of its own: only when copies of more
+    /// than one were heard.
+    #[serde(default)]
+    pub attempt: Option<u32>,
 }
 /// A repeater on a route: its hash, the nodes it may be, and the one it
 /// most likely is.

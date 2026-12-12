@@ -1902,11 +1902,13 @@ impl Store {
     ) -> Result<Option<Message>> {
         sqlx::query(
             "INSERT INTO message_route
-                (radio_id, packet_id, path, hash_size, flooded, snr, rssi, scope, at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (radio_id, packet_id, packet_key, path, hash_size, flooded, snr, rssi,
+                scope, at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(radio)
         .bind(i64::from(packet_id))
+        .bind(route.packet_key)
         .bind(&route.path)
         .bind(route.hash_size)
         .bind(route.flooded)
@@ -2027,7 +2029,7 @@ impl Store {
         };
         Ok(Some(
             sqlx::query_as(
-                "SELECT path, hash_size, flooded, snr, rssi, scope, at FROM message_route
+                "SELECT packet_key, path, hash_size, flooded, snr, rssi, scope, at FROM message_route
                 WHERE radio_id = ? AND packet_id = ? ORDER BY id",
             )
             .bind(radio)
@@ -2435,6 +2437,8 @@ impl MessageRow {
 /// A copy of a message heard, as kept.
 #[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
 pub struct RouteRow {
+    /// The packet it is a copy of, by its key; none if kept before that was.
+    pub packet_key: Option<i64>,
     pub path: Vec<u8>,
     pub hash_size: i64,
     pub flooded: bool,
@@ -2958,6 +2962,7 @@ mod tests {
         let store = Store::in_memory().await;
         let radio = store.add_radio(&home()).await.unwrap().id;
         let route = |path: Vec<u8>, scope: Option<&str>| RouteRow {
+            packet_key: Some(1),
             path,
             hash_size: 2,
             flooded: true,

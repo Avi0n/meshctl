@@ -1330,6 +1330,7 @@ impl HeardCopy {
     fn route(&self, packet_id: u32) -> crate::mesh::Route {
         crate::mesh::Route {
             packet_id,
+            packet_key: self.packet.key(),
             hops: self.packet.hops(),
             flooded: self.packet.flooded(),
             snr: self.snr,

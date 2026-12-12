@@ -1575,6 +1575,7 @@
   "route_hint": "Each copy that came and which way: the repeaters from its sender's side to this radio.",
   "route_echoes_hint": "The copies of your message this radio heard as it was repeated, and which way.",
   "route_straight": "Straight, no repeaters",
+  "route_attempt": "Try {n}",
   "route_direct": "Along a known path",
   "route_unknown": "A repeater this radio does not know",
   "route_many": "{n} possible ({hash})",

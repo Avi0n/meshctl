@@ -273,7 +273,8 @@ impl Store {
         }
         Ok(Some(
             sqlx::query_as(
-                "SELECT path, hash_size, route IN (0, 1) AS flooded, snr, rssi, scope, at
+                "SELECT NULL AS packet_key, path, hash_size, route IN (0, 1) AS flooded, snr,
+                    rssi, scope, at
                 FROM meshcore_packet_copy WHERE packet = ? ORDER BY id",
             )
             .bind(packet)

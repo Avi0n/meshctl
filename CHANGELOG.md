@@ -3,6 +3,57 @@
 What each release brings. Until 1.0, a release may change the interface, the
 API and the database; each one carries the database forward, as far as it can.
 
+## 0.24.0 (2026-12-12)
+
+The remote administration of MeshCore nodes grows: their neighbours, their
+access list beside their access, and each field only where its firmware
+heeds it. Rooms keep their routes, and chats their unread count.
+
+### MeshCore administration
+
+- A repeater's Neighbours: whom it hears straight, at what SNR, coloured
+  as a ping's, and how long ago, to have it forget one or every one.
+- A node's access list comes right after Access in its menu, each screen
+  linking to the other: the passwords, saved together, and the radios let
+  in with none, each change at once.
+- Each role shows only the access fields its firmware reads: a repeater's
+  and a sensor's guest and read-only passwords, a room's own password and
+  whether anyone else may read; their words say what an empty one does,
+  and that a radio in the access list comes in with none.
+- The eye beside a password brings the one the node has; the admin's,
+  never said, is seen only as it is typed.
+- A login with no password, let in by the access list, no longer takes
+  the place of the password kept for the node.
+- The path hash size is picked by its bytes, each saying how many hops
+  fit, as in the radio's own settings; a choice whose labels are long is
+  a list, not a pill to scroll sideways.
+- An interval at zero says what it means: a GPS looking all the time, its
+  first fix with no limit, the gain reset off.
+
+### Routes
+
+- A post to a room whose login was lost, as when it restarted, logs in
+  again along its route, rather than forgetting a route that was fine and
+  flooding.
+- A node no longer shows no route and its route at once: a message come
+  by a route left it with no hops.
+- A direct message keeps the region it floods in only if it flooded.
+- A message's routes tell its sender's tries apart, "Try 1", "Try 2",
+  rather than showing one twice.
+
+### Chats
+
+- A chat opened with unread messages keeps its count until it is placed
+  on them, then counts down as they are seen.
+- The unread badges keep their width as their count changes.
+- A #name channel is shared with its # in its name and its region, as the
+  official links have it.
+
+### Guide
+
+- How a MeshCore node is administered, what its access list is for, and
+  how long a route it learned lasts.
+
 ## 0.23.4 (2026-12-11)
 
 - A chat opened with many unread messages shows the line where they start

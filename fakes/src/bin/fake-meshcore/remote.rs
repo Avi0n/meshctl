@@ -60,6 +60,37 @@ fn role(node: &Contact) -> &'static str {
     }
 }
 
+/// Sets a node's clock to `to`, as the firmware does only forward: how far
+/// behind the radio's it is, none if ahead, as it cannot be kept ahead.
+fn set_clock(node: &mut Contact, clock: u32, to: u32, refused: &str) -> String {
+    if to > clock.saturating_sub(node.ways.behind) {
+        node.ways.behind = clock.saturating_sub(to);
+        format!("OK - clock set: {}", utc(to))
+    } else {
+        refused.to_owned()
+    }
+}
+
+/// A time as the firmware's console writes it: `HH:MM - D/M/YYYY UTC`.
+fn utc(at: u32) -> String {
+    let days = i64::from(at / 86_400);
+    // Days since 1970 to a date, by the proleptic Gregorian calendar.
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    format!(
+        "{:02}:{:02} - {day}/{month}/{year} UTC",
+        at / 3600 % 24,
+        at / 60 % 60
+    )
+}
+
 /// A number as the firmware's `ftoa` writes it: one decimal at least.
 fn number(n: f64) -> String {
     let text = format!("{n:.6}");
@@ -86,19 +117,22 @@ fn said(node: &mut Contact, neighbours: &str, clock: u32, command: &str) -> Opti
         "reboot" | "poweroff" | "shutdown" => return None,
         "ver" => "v1.19.0-fake (Build: 3-Dec-2026)".to_owned(),
         "board" => "Fake Board".to_owned(),
-        "clock" if rest == "sync" => {
-            node.ways.behind = 0;
-            let at = clock;
-            format!(
-                "OK - clock set: {:02}:{:02} - fake UTC",
-                at / 3600 % 24,
-                at / 60 % 60
-            )
-        }
-        "clock" => {
-            let at = clock.saturating_sub(node.ways.behind);
-            format!("{:02}:{:02} - fake clock UTC", at / 3600 % 24, at / 60 % 60)
-        }
+        // As the firmware: set to the time the command was sent at, a
+        // second on, only forward.
+        "clock" if rest == "sync" => set_clock(
+            node,
+            clock,
+            clock.saturating_add(1),
+            "ERR: clock cannot go backwards",
+        ),
+        "clock" => utc(clock.saturating_sub(node.ways.behind)),
+        // Set to the seconds given, as apps sync it; also only forward.
+        "time" => set_clock(
+            node,
+            clock,
+            rest.trim().parse().unwrap_or(0),
+            "(ERR: clock cannot go backwards)",
+        ),
         "neighbors" => neighbours.to_owned(),
         // As the firmware: by as many whole bytes as are given, none for
         // every one.
@@ -689,6 +723,34 @@ mod tests {
         assert_eq!(ask("powersaving").as_deref(), Some("on"));
         assert_eq!(node.name, "Torre");
         assert_eq!(node.ways.admin_password, "x");
+    }
+
+    #[test]
+    fn its_clock_is_set_only_forward_as_the_firmware_writes_it() {
+        let mut node = repeater();
+        node.ways.behind = 600;
+        // 13 Dec 2026, 10:00 UTC.
+        let clock = 1_797_156_000;
+        let mut ask = |command: &str| answer(&mut node, "", clock, command);
+        assert_eq!(ask("clock").as_deref(), Some("09:50 - 13/12/2026 UTC"));
+        assert_eq!(
+            ask("time 1797155700").as_deref(),
+            Some("OK - clock set: 09:55 - 13/12/2026 UTC")
+        );
+        assert_eq!(
+            ask("time 1797155000").as_deref(),
+            Some("(ERR: clock cannot go backwards)")
+        );
+        assert_eq!(
+            ask("clock sync").as_deref(),
+            Some("OK - clock set: 10:00 - 13/12/2026 UTC")
+        );
+        assert_eq!(
+            ask("time 1797156000").as_deref(),
+            Some("(ERR: clock cannot go backwards)")
+        );
+        assert_eq!(ask("clock").as_deref(), Some("10:00 - 13/12/2026 UTC"));
+        assert_eq!(utc(951_782_400), "00:00 - 29/2/2000 UTC");
     }
 
     #[test]

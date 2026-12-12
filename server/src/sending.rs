@@ -58,6 +58,9 @@ pub(crate) struct Waiting {
     pub outgoing: OutgoingText,
     /// Told whether it went, once it went or could not.
     pub done: Option<oneshot::Sender<bool>>,
+    /// The region a MeshCore direct message floods in, by its name: kept
+    /// with it only once it floods, as along a path it goes in none.
+    pub region: Option<String>,
 }
 
 /// Each radio's line of messages, and those sent again once already.
@@ -65,6 +68,9 @@ pub(crate) struct Waiting {
 pub(crate) struct Lines {
     lines: Mutex<HashMap<RadioId, mpsc::UnboundedSender<Waiting>>>,
     again: Mutex<HashSet<MessageId>>,
+    /// The direct messages gone along a path, by the packet id they went
+    /// with, and the region they would flood in if tried again flooded.
+    regions: Mutex<HashMap<(RadioId, u32), String>>,
 }
 
 impl Lines {
@@ -150,6 +156,7 @@ impl Radios {
                 message: message.id,
                 outgoing,
                 done: None,
+                region: None,
             },
         );
         true
@@ -253,7 +260,53 @@ impl Radios {
             Ok(None) => {}
             Err(err) => tracing::warn!(radio, error = format_args!("{err:#}"), "cannot store"),
         }
+        // A direct message in the region it floods in once it does: now, or
+        // when it is tried again flooded.
+        if let Some(region) = &waiting.region {
+            if sent.flooded {
+                self.keep_region(radio, waiting.message, region).await;
+            } else {
+                self.lines()
+                    .regions
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .insert((radio, sent.packet_id), region.clone());
+            }
+        }
         Some(sent.packet_id)
+    }
+
+    /// A direct message gone along a path, by the packet id it went with,
+    /// tried again flooded: in the region it was to flood in.
+    pub(crate) async fn flooded(&self, radio: RadioId, packet_id: u32) {
+        let region = self
+            .lines()
+            .regions
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&(radio, packet_id));
+        let Some(region) = region else { return };
+        if let Ok(Some(message)) = self.store.message_by_packet(radio, packet_id).await {
+            self.keep_region(radio, message.id, &region).await;
+        }
+    }
+
+    /// A direct message answered or given up on: no longer tried, flooded
+    /// or not.
+    pub(crate) fn tried(&self, radio: RadioId, packet_id: u32) {
+        self.lines()
+            .regions
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&(radio, packet_id));
+    }
+
+    async fn keep_region(&self, radio: RadioId, message: MessageId, region: &str) {
+        match self.store.set_message_scope(message, region).await {
+            Ok(Some(kept)) => self.tell(Change::Message(radio, kept)),
+            Ok(None) => {}
+            Err(err) => tracing::warn!(radio, error = format_args!("{err:#}"), "cannot store"),
+        }
     }
 
     /// A message that waited its turn and could not go, and why.

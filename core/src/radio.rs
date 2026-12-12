@@ -129,6 +129,11 @@ pub struct Sent {
     /// When it went, by the clock it was sent by: on MeshCore, where replies
     /// and reactions name a message by it.
     pub sent_at: Option<u32>,
+    /// Whether it went flooded, in the region the radio floods in, rather
+    /// than along a path: a MeshCore channel message always does, a direct
+    /// one when it has no path. A later try that floods says so with an
+    /// [`crate::mesh::Event::Flooded`].
+    pub flooded: bool,
 }
 
 /// How long after the last node asked to be read again a Meshtastic radio's
@@ -360,6 +365,7 @@ impl Mesh {
             packet_id,
             acknowledged: true,
             sent_at: None,
+            flooded: false,
         })
     }
 

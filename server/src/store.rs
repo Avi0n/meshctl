@@ -1394,6 +1394,20 @@ impl Store {
         self.message(id).await
     }
 
+    /// Keeps the region a message sent went flooded in, by its id: as it
+    /// is now, or none if there is no such message.
+    pub async fn set_message_scope(&self, id: MessageId, scope: &str) -> Result<Option<Message>> {
+        let done = sqlx::query("UPDATE message SET scope = ? WHERE id = ?")
+            .bind(scope)
+            .bind(id)
+            .execute(&self.pool)
+            .await?;
+        if done.rows_affected() == 0 {
+            return Ok(None);
+        }
+        self.message(id).await
+    }
+
     /// Sets what became of a message sent, by its id, and why if it failed.
     /// False if there is no such message.
     pub async fn set_message_status(
@@ -3076,6 +3090,32 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(plain.position, None);
+    }
+
+    #[tokio::test]
+    async fn a_direct_message_is_in_a_region_once_it_floods() {
+        let store = Store::in_memory().await;
+        let radio = store.add_radio(&home()).await.unwrap().id;
+        let kept = store
+            .add_message(radio, &text(1, 7, 9, true))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(kept.scope, None);
+        let flooded = store
+            .set_message_scope(kept.id, "galicia")
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(flooded.scope.as_deref(), Some("galicia"));
+        assert_eq!(flooded.status, kept.status);
+        assert!(
+            store
+                .set_message_scope(kept.id + 1, "galicia")
+                .await
+                .unwrap()
+                .is_none()
+        );
     }
 
     #[tokio::test]

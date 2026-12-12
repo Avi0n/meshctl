@@ -215,6 +215,7 @@ pub fn change(change: Change) -> Option<api::events::ServerMessage> {
             | mesh::Event::Waypoint(_)
             | mesh::Event::Packet(_)
             | mesh::Event::Ack(_)
+            | mesh::Event::Flooded { .. }
             | mesh::Event::Traceroute(_)
             | mesh::Event::AdminAnswer { .. }
             | mesh::Event::Reply(_)

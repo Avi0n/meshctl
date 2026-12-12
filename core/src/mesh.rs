@@ -276,6 +276,12 @@ pub enum Event {
     /// How meshctl links a Meshtastic radio to its MQTT broker, on its
     /// behalf, changed: none when it does not.
     MqttProxy(Option<MqttProxy>),
+    /// A MeshCore direct message that went along a path, by the id it was
+    /// handed over with, tried again flooded: in the region the radio
+    /// floods in.
+    Flooded {
+        packet_id: u32,
+    },
 }
 
 /// The link meshctl keeps to a Meshtastic radio's MQTT broker for it, when

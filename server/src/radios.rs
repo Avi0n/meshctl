@@ -2146,7 +2146,9 @@ impl Radios {
             rssi: None,
             hops_away: None,
             via_mqtt: false,
-            scope: scope_kept,
+            // A channel message floods, in its region; a direct one, only
+            // when it has no path: in its region only once it does.
+            scope: scope_kept.clone().filter(|_| to == mesh::BROADCAST),
             sent_at: None,
             author: None,
             position: None,
@@ -2171,6 +2173,7 @@ impl Radios {
                 message: kept.id,
                 outgoing,
                 done,
+                region: scope_kept.filter(|_| to != mesh::BROADCAST),
             },
         );
         Ok(kept)
@@ -6301,6 +6304,7 @@ impl Radios {
                         | mesh::Event::Waypoint(_)
                         | mesh::Event::Packet(_)
                         | mesh::Event::Ack(_)
+                        | mesh::Event::Flooded { .. }
                         | mesh::Event::Traceroute(_)
                         | mesh::Event::AdminAnswer { .. },
                     ) => continue,
@@ -6410,7 +6414,12 @@ impl Radios {
                     {
                         Ok(())
                     }
+                    Ok(mesh::Event::Flooded { packet_id }) => {
+                        radios.flooded(id, packet_id).await;
+                        Ok(())
+                    }
                     Ok(mesh::Event::Ack(ack)) => {
+                        radios.tried(id, ack.packet_id);
                         // A relay giving up on a request, a traceroute among
                         // them, or a node with nothing to tell, says so this way.
                         if let Some(error) = &ack.error {

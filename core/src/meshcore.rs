@@ -1961,6 +1961,15 @@ impl Session {
                         id,
                     },
                 );
+            // Flooded only now, its path forgotten or never known: in the
+            // region the radio floods in.
+            if now_flood && flooded == 0 {
+                mesh.update(|_| {
+                    vec![Event::Flooded {
+                        packet_id: u32::from_le_bytes(id),
+                    }]
+                });
+            }
             (estimate, flood) = (next, now_flood);
             if flood {
                 flooded += 1;
@@ -2014,6 +2023,7 @@ impl Session {
                 packet_id: message_id(&me.to_be_bytes(), stamp, &outgoing.text),
                 acknowledged: false,
                 sent_at: Some(stamp),
+                flooded: true,
             });
         }
         let key = self
@@ -2049,6 +2059,7 @@ impl Session {
             packet_id: u32::from_le_bytes(tag),
             acknowledged: true,
             sent_at: Some(stamp),
+            flooded: flood,
         })
     }
 }

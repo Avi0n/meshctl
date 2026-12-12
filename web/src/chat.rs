@@ -813,6 +813,10 @@ pub fn ChatView() -> impl IntoView {
     // on a message gone to, on the line where what was not read starts, or
     // at its newest.
     let placed = StoredValue::new(false);
+    // The conversation that is where it was placed: until then it is not
+    // read, though it may seem down at its newest, and its unread count
+    // stays rather than going and coming back less what is seen.
+    let settled = RwSignal::new(None::<Peer>);
     // Older or newer messages read in as it is scrolled, which stay where
     // they are: none of them new.
     let paging = StoredValue::new(false);
@@ -919,6 +923,7 @@ pub fn ChatView() -> impl IntoView {
         if live.thread_cut.get_untracked() {
             band.set(None);
             placed.set_value(false);
+            settled.set(None);
             spawn_local(async move {
                 let _ = live.latest_thread().await;
             });
@@ -989,11 +994,13 @@ pub fn ChatView() -> impl IntoView {
                     #[allow(clippy::cast_possible_truncation)]
                     list.set_scroll_top((at(&line) - room).max(0.0) as i32);
                 } else {
+                    settled.set(open);
                     to_latest(false);
                     return;
                 }
                 let left = list.scroll_height() - list.scroll_top() - list.client_height();
                 away.set(left > AWAY);
+                settled.set(open);
             });
         } else if elsewhere || !away.get_untracked() || ours {
             request_animation_frame(move || to_latest(false));
@@ -1082,7 +1089,8 @@ pub fn ChatView() -> impl IntoView {
         }
     };
     Effect::new(move |_| {
-        let reading = live.open.get().is_some() && !away.get() && shown_now.get();
+        let open = live.open.get();
+        let reading = open.is_some() && settled.get() == open && !away.get() && shown_now.get();
         live.reading.set(reading);
         live.thread.track();
         // Once laid out.

@@ -4725,8 +4725,13 @@ fn NodeAccessSection() -> impl IntoView {
         problem.set(None);
         keyed.set(Some(!given.is_empty() || remembered()));
         spawn_local(async move {
-            let done =
-                daemon::log_in_node(radio, asking.num, (!given.is_empty()).then_some(given)).await;
+            let done = daemon::log_in_node(
+                radio,
+                asking.num,
+                (!given.is_empty()).then_some(given),
+                true,
+            )
+            .await;
             live.login_over(asking.num);
             busy.try_set(false);
             keyed.try_set(None);

@@ -128,6 +128,7 @@ impl Radios {
             emoji: message.emoji,
             scope: None,
             sent_at: None,
+            relogin: None,
         };
         match self
             .store

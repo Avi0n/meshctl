@@ -1932,6 +1932,19 @@ impl Session {
             if !self.awaiting(id) || last {
                 break;
             }
+            // A room unanswering along its path may have forgotten the
+            // radio, as it does when it restarts, rather than the path be
+            // gone: logged in to again along it. If it answers, the path
+            // stands and is kept, and the post is given up on: the room
+            // takes nothing older than that login, so it goes again as
+            // another. If it does not, the path goes as for anyone.
+            if !flood
+                && direct >= DIRECT_TRIES
+                && let Some(password) = outgoing.relogin.as_deref()
+                && relogin(mesh, outgoing.to, password).await
+            {
+                break;
+            }
             if !flood && direct >= DIRECT_TRIES {
                 tracing::info!(
                     node = outgoing.to,
@@ -3369,8 +3382,11 @@ impl Mesh {
             })
             .await;
         let failed = match answer {
-            Ok(Response::MessageSent { timeout_ms, .. }) => {
+            Ok(Response::MessageSent {
+                timeout_ms, flood, ..
+            }) => {
                 return Ok(LoginSent {
+                    flooded: flood,
                     wait: Duration::from_millis(u64::from(timeout_ms) * 2).max(LOGIN_WAIT),
                     told,
                     logins: Arc::clone(&session.logins),
@@ -4030,6 +4046,21 @@ fn waited(estimate: Duration, last: bool) -> Duration {
     }
 }
 
+/// A room logged in to again, along the path the radio knows: whether it
+/// answered, the path standing; a wrong password is an answer too.
+async fn relogin(mesh: &Mesh, room: u32, password: &str) -> bool {
+    let answer = match mesh.meshcore_login(room, password).await {
+        Ok(sent) => sent.answer().await,
+        Err(error) => Err(error),
+    };
+    tracing::info!(
+        node = room,
+        ?answer,
+        "a room unanswering logged in to again"
+    );
+    matches!(answer, Ok(_) | Err(AdminError::Refused(_)))
+}
+
 /// A request or a trace sent, its answer still to come.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AskSent {
@@ -4043,6 +4074,8 @@ pub struct AskSent {
 
 /// A login sent, its answer still to come.
 pub struct LoginSent {
+    /// Whether it went flooded, the radio knowing no path to the node.
+    pub flooded: bool,
     /// How long to wait for it.
     pub wait: Duration,
     told: tokio::sync::oneshot::Receiver<Option<Access>>,

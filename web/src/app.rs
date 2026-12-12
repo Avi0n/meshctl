@@ -1494,14 +1494,15 @@ impl Live {
                 }
             });
             if again {
-                self.log_in_node(node, None);
+                self.log_in_node(node, None, false);
             }
         });
     }
 
     /// Logs the selected radio in to a room: with a password, or with the
-    /// one kept, or as a guest.
-    pub fn log_in_node(self, node: u32, password: Option<String>) {
+    /// one kept, or as a guest. Asked for by whoever looks at it, unanswered
+    /// along the path the radio knows, it floods once to find another.
+    pub fn log_in_node(self, node: u32, password: Option<String>, asked: bool) {
         let Some(radio) = self.selected.get_untracked() else {
             return;
         };
@@ -1519,7 +1520,7 @@ impl Live {
             };
         mark(true, None, None);
         spawn_local(async move {
-            let done = daemon::log_in_node(radio, node, password).await;
+            let done = daemon::log_in_node(radio, node, password, asked).await;
             self.login_over(node);
             match done {
                 Ok(login) => mark(false, None, Some(login)),

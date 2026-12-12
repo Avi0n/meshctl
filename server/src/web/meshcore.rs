@@ -131,7 +131,11 @@ async fn log_in_node(
     Path((radio, node)): Path<(RadioId, u32)>,
     Json(login): Json<NewNodeLogin>,
 ) -> Response {
-    match state.radios.log_in_node(radio, node, login.password).await {
+    match state
+        .radios
+        .log_in_node(radio, node, login.password, login.search)
+        .await
+    {
         Ok(login) => Json(login).into_response(),
         Err(failure) => login_failed(failure),
     }

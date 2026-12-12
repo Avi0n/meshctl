@@ -2141,6 +2141,22 @@ impl Radios {
         } else {
             (None, None)
         };
+        // A post to a room: the password it was logged in to with, to log in
+        // again if it does not answer, as a room forgets those it let in.
+        let room = meshcore
+            && to != mesh::BROADCAST
+            && mesh.read(|state| {
+                state
+                    .nodes
+                    .get(&to)
+                    .and_then(|n| n.user.as_ref())
+                    .is_some_and(|u| u.role == "ROOM")
+            });
+        let relogin = if room {
+            Some(self.store.node_password(id, to).await?.unwrap_or_default())
+        } else {
+            None
+        };
         let outgoing = OutgoingText {
             to,
             channel,
@@ -2149,6 +2165,7 @@ impl Radios {
             emoji: message.emoji && !meshcore,
             scope,
             sent_at: None,
+            relogin,
         };
         if self.link(id) != LinkState::Ready {
             return Err(SendFailure::NotConnected);
@@ -2334,12 +2351,16 @@ impl Radios {
 
     /// Logs the radio in to a node: with the password given, kept once the
     /// node takes it; with none, with the one kept, or as a guest. A room
-    /// then sends it the posts it does not have.
+    /// then sends it the posts it does not have. Asked for by someone, a
+    /// room's that goes unanswered along the path the radio knows has the
+    /// path forgotten and goes again, flooded, once; a repeater's or a
+    /// sensor's path is left for whoever asks to forget.
     pub async fn log_in_node(
         &self,
         id: RadioId,
         node: u32,
         password: Option<String>,
+        asked: bool,
     ) -> Result<NodeLogin, LoginFailure> {
         let mesh = self.login_mesh(id, node)?;
         // One the radio no longer has: said so, with nothing sent.
@@ -2371,17 +2392,33 @@ impl Radios {
                 LoginFailure::Refused("UNSUPPORTED".to_owned())
             }
         };
+        let room = mesh.read(|state| {
+            state
+                .nodes
+                .get(&node)
+                .and_then(|n| n.user.as_ref())
+                .is_some_and(|u| u.role == "ROOM")
+        });
         let sent = mesh
             .meshcore_login(node, &password)
             .await
             .map_err(failure)?;
-        // How long it is waited for, for whoever watches it.
-        let _ = self.changes.send(Change::LoginWaiting {
-            radio: id,
-            node,
-            wait_ms: u32::try_from(sent.wait.as_millis()).unwrap_or(u32::MAX),
-        });
-        let access = sent.answer().await.map_err(failure)?;
+        let flooded = sent.flooded;
+        self.login_waits(id, node, &sent);
+        let access = match sent.answer().await {
+            Err(AdminError::NoAnswer) if asked && room && !flooded => {
+                tracing::info!(radio = id, node, "a room unanswering on its path, flooded");
+                mesh.meshcore_reset_path(node).await.map_err(failure)?;
+                let sent = mesh
+                    .meshcore_login(node, &password)
+                    .await
+                    .map_err(failure)?;
+                self.login_waits(id, node, &sent);
+                sent.answer().await
+            }
+            answer => answer,
+        }
+        .map_err(failure)?;
         let access = match access {
             meshctl_core::meshcore::protocol::Access::ReadOnly => NodeAccess::ReadOnly,
             meshctl_core::meshcore::protocol::Access::ReadWrite => NodeAccess::ReadWrite,
@@ -2390,13 +2427,6 @@ impl Radios {
         // A password given is kept once it is known to be right: a room lets
         // a wrong one in to read, so there only one that lets in to more; a
         // repeater or a sensor says nothing to a wrong one.
-        let room = mesh.read(|state| {
-            state
-                .nodes
-                .get(&node)
-                .and_then(|n| n.user.as_ref())
-                .is_some_and(|u| u.role == "ROOM")
-        });
         if given && (access != NodeAccess::ReadOnly || !room) {
             self.store
                 .set_node_password(id, node, Some(&password))
@@ -2408,6 +2438,15 @@ impl Radios {
             .unwrap_or_else(|e| e.into_inner())
             .insert((id, node), (access, at));
         self.node_login(id, node).await
+    }
+
+    /// How long a login sent is waited for, for whoever watches it.
+    fn login_waits(&self, id: RadioId, node: u32, sent: &meshctl_core::meshcore::LoginSent) {
+        let _ = self.changes.send(Change::LoginWaiting {
+            radio: id,
+            node,
+            wait_ms: u32::try_from(sent.wait.as_millis()).unwrap_or(u32::MAX),
+        });
     }
 
     /// Logs in to a node before a request, with the password kept or as a
@@ -2446,7 +2485,7 @@ impl Radios {
         if let Some(failure) = failed {
             return Err(failure);
         }
-        match self.log_in_node(id, node, None).await {
+        match self.log_in_node(id, node, None, false).await {
             Ok(_) => Ok(()),
             Err(failure) => {
                 self.login_failed
@@ -2603,6 +2642,7 @@ impl Radios {
             emoji: false,
             scope: Some(scope),
             sent_at: Some(at),
+            relogin: None,
         };
         if self.link(id) != LinkState::Ready {
             return Err(SendFailure::NotConnected);

@@ -2572,6 +2572,12 @@ pub struct NewNodeLogin {
     /// for the one kept, or with none kept, as a guest.
     #[serde(default)]
     pub password: Option<String>,
+    /// Whether, to a room, unanswered along the path the radio knows, the
+    /// path is forgotten and the login flooded once: for one asked for by
+    /// someone, not for one made on their behalf, which would flood the
+    /// mesh each time a room that is gone is tried.
+    #[serde(default)]
+    pub search: bool,
 }
 
 /// A copy of a message heard, and the way it came.

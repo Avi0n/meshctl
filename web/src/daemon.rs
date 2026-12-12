@@ -426,11 +426,12 @@ pub async fn log_in_node(
     radio: RadioId,
     node: u32,
     password: Option<String>,
+    search: bool,
 ) -> Result<meshctl_api::NodeLogin, Failure> {
     let request = with_token(Request::post(&url(&format!(
         "/radios/{radio}/nodes/{node}/login"
     ))))
-    .json(&meshctl_api::NewNodeLogin { password })
+    .json(&meshctl_api::NewNodeLogin { password, search })
     .map_err(|_| Failure::Unreachable)?;
     let response = answer(request.send().await).await?;
     response.json().await.map_err(|_| Failure::Unreachable)

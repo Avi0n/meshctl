@@ -78,7 +78,7 @@ pub fn LogInAgain(node: u32) -> impl IntoView {
             aria-label=label
             disabled=busy
             inner_html=LOGIN
-            on:click=move |_| live.log_in_node(node, None)
+            on:click=move |_| live.log_in_node(node, None, true)
         ></button>
     }
 }
@@ -307,7 +307,7 @@ pub fn RoomBar(node: u32) -> impl IntoView {
     let submit = move |ev: leptos::ev::SubmitEvent| {
         ev.prevent_default();
         let given = password.get_untracked();
-        live.log_in_node(node, (!given.is_empty()).then_some(given));
+        live.log_in_node(node, (!given.is_empty()).then_some(given), true);
     };
     let why = move || match access(live, node) {
         Some(NodeAccess::ReadOnly) => t_string!(i18n, room_why_read_only),

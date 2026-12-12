@@ -77,6 +77,12 @@ pub struct OutgoingText {
     /// same packet, so that what repeaters pass on is told as the first;
     /// none for now.
     pub sent_at: Option<u32>,
+    /// For a MeshCore room, the password it is logged in to with, empty as
+    /// a guest: a room takes posts only from those it has let in, and
+    /// forgets them as it restarts, saying nothing to their posts. One left
+    /// unanswered along its path logs in again along it: answered, the path
+    /// stands and is kept, and the post is given up on, to go again.
+    pub relogin: Option<String>,
 }
 
 /// Why a text could not be sent.
@@ -1657,6 +1663,7 @@ mod tests {
             emoji: false,
             scope: None,
             sent_at: None,
+            relogin: None,
         };
         assert_eq!(mesh.send_text(&text).await, Err(SendError::NotConnected));
 

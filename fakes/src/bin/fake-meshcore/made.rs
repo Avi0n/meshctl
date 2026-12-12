@@ -68,6 +68,8 @@ pub struct Given {
     pub shares_telemetry: Option<String>,
     /// A room that says nothing to a wrong password.
     pub strict: Option<bool>,
+    /// A board with a GPS, its battery reading's multiplier settable too.
+    pub gps: Option<bool>,
     /// Listed but not found to log in to.
     pub missing: Option<bool>,
     /// The way to it a path discovery finds, by the keys of the repeaters
@@ -176,6 +178,7 @@ pub fn schema() -> Value {
         helped(field("read_only_password", "Read-only password", "string", json!("")), "A repeater's or a sensor's, to read, as firmware 1.19 has; empty, none"),
         helped(field("shares_telemetry", "Telemetry it tells", "string", json!("")), "A companion's, asked: base, location, environment, a comma between; empty, none. console: it runs the radio's commands on its console (firmware 1.19)"),
         bulk(field("strict", "A room that says nothing to a wrong password", "boolean", json!(false))),
+        bulk(helped(field("gps", "A board with a GPS", "boolean", json!(false)), "Its GPS and its battery reading's multiplier on its console, as a T-Beam's")),
         bulk(field("missing", "Listed but not found to log in to", "boolean", json!(false))),
         repeated(helped(field("route", "Discovered route", "string", json!([])), "What a path discovery finds: repeater keys in order; none, another repeater and Hércules Tower")),
         helped(field("regions", "Regions", "string", json!("")), "Those a repeater or a room serves, a comma between"),
@@ -245,6 +248,14 @@ impl Given {
             Some(given) => shares_of(given)?,
         };
         ways.strict = self.strict.unwrap_or(false);
+        // As it was set on its console, if it had one; from the factory, its
+        // GPS on.
+        ways.board = self.gps.unwrap_or(false).then(|| {
+            ways.board.take().unwrap_or(crate::radio::Board {
+                gps_on: true,
+                ..crate::radio::Board::default()
+            })
+        });
         ways.missing = self.missing.unwrap_or(false);
         ways.route = match &self.route {
             None => None,
@@ -358,6 +369,7 @@ fn shown(contact: &Contact) -> Value {
         "read_only_password": contact.ways.read_only_password,
         "shares_telemetry": shares_named(contact.ways.shares),
         "strict": contact.ways.strict,
+        "gps": contact.ways.board.is_some(),
         "missing": contact.ways.missing,
         "route": contact.ways.route.as_ref().map(|route| route.iter().map(|key| hex(key)).collect::<Vec<_>>()),
         "last_advert": contact.last_advert,

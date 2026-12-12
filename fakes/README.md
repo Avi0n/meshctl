@@ -617,7 +617,10 @@ few.
   admin, its console answers, a room's too: its settings kept and changed
   for real from a factory repeater's (`get`/`set` of its name, where it is,
   its owner, adverts, radio, repeating and passwords, `password`,
-  `powersaving`), errors as the firmware words them, its local adverts
+  `powersaving`; with `gps`, a board with one, its GPS, how often and how
+  long at first it looks, and its battery reading's multiplier, as a
+  T-Beam's; without, the errors a board without them gives), errors as
+  the firmware words them, its local adverts
   turned off below an hour by any change, nothing said to `reboot`, and the
   `xx|` prefix a companion sends a command with said back before its
   answer. Its access list starts with the radio as its admin and a

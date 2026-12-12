@@ -91,6 +91,76 @@ fn utc(at: u32) -> String {
     )
 }
 
+/// Its GPS, as the firmware's console has it: on a board without one, an
+/// error, but for how often it would look.
+fn gps(node: &mut Contact, rest: &str) -> String {
+    const NONE: &str = "Error, gps provider not found";
+    let period = node.ways.board.as_ref().map_or(0, |b| b.gps_period);
+    let (word, given) = rest.split_once(' ').unwrap_or((rest, ""));
+    match (word, node.ways.board.as_mut()) {
+        ("period", _) if given.is_empty() => match period {
+            0 => "> 0 (continuous)".to_owned(),
+            p => format!("> {p}"),
+        },
+        ("period", board) => match (duration(given), board) {
+            (None, _) => "Error, invalid gps period".to_owned(),
+            (Some(_), None) => NONE.to_owned(),
+            (Some(seconds), Some(board)) => {
+                board.gps_period = seconds;
+                board.gps_on = true;
+                "OK".to_owned()
+            }
+        },
+        ("on" | "off", None) => "Error, gps toggle not found".to_owned(),
+        ("on" | "off", Some(board)) => {
+            board.gps_on = word == "on";
+            "OK".to_owned()
+        }
+        (_, None) => NONE.to_owned(),
+        ("", Some(board)) => {
+            let mode = match period {
+                0 => "continuous".to_owned(),
+                p => format!("periodic ({p}s)"),
+            };
+            if board.gps_on {
+                let activity = if period > 0 { "waiting" } else { "active" };
+                format!("> on, {activity}, no fix, {mode}")
+            } else {
+                format!("> off, {mode}")
+            }
+        }
+        ("firstfix", Some(board)) if given.is_empty() => match board.first_fix {
+            0 => "> 0 (no limit)".to_owned(),
+            f => format!("> {f}"),
+        },
+        ("firstfix", Some(board)) => match duration(given).filter(|s| *s <= 86_400) {
+            Some(seconds) => {
+                board.first_fix = seconds;
+                "OK".to_owned()
+            }
+            None => "Error, invalid first fix timeout".to_owned(),
+        },
+        _ => "Unknown command".to_owned(),
+    }
+}
+
+/// Seconds as the firmware's console takes them: a number, and `s`, `m`,
+/// `h` or `d` after it, or nothing.
+fn duration(text: &str) -> Option<u32> {
+    let (number, unit) = match text.char_indices().find(|(_, c)| !c.is_ascii_digit()) {
+        Some((at, _)) => text.split_at(at),
+        None => (text, ""),
+    };
+    let times = match unit {
+        "" | "s" => 1,
+        "m" => 60,
+        "h" => 3600,
+        "d" => 86_400,
+        _ => return None,
+    };
+    number.parse::<u32>().ok()?.checked_mul(times)
+}
+
 /// A number as the firmware's `ftoa` writes it: one decimal at least.
 fn number(n: f64) -> String {
     let text = format!("{n:.6}");
@@ -174,7 +244,7 @@ fn said(node: &mut Contact, neighbours: &str, clock: u32, command: &str) -> Opti
             }
             _ => node.ways.settings["powersaving"].clone(),
         },
-        "gps" => "Error, gps provider not found".to_owned(),
+        "gps" => gps(node, rest),
         "get" => get(node, rest),
         "set" => set(node, rest),
         _ => "Unknown command".to_owned(),
@@ -190,7 +260,15 @@ fn get(node: &Contact, key: &str) -> String {
         "ro.password" => node.ways.read_only_password.clone(),
         "role" => role(node).to_owned(),
         "public.key" => node.key.iter().map(|b| format!("{b:02X}")).collect(),
-        "adc.multiplier" => return "Error: unsupported".to_owned(),
+        "adc.multiplier" => {
+            return match &node.ways.board {
+                Some(board) if board.adc_multiplier > 0.0 => {
+                    format!("> {:.3}", board.adc_multiplier)
+                }
+                Some(_) => format!("> {:.3}", crate::radio::BOARD_ADC_MULTIPLIER),
+                None => "Error: unsupported".to_owned(),
+            };
+        }
         "owner.info" => node.ways.settings[key].replace('\n', "|"),
         "powersaving" => return format!("??: {key}"),
         _ => match node.ways.settings.get(key) {
@@ -496,6 +574,18 @@ fn set(node: &mut Contact, config: &str) -> String {
         node.ways.settings.insert(key.to_owned(), text);
     };
     let answer = match key {
+        // As the firmware: what does not read as a number, 0, its board's.
+        "adc.multiplier" => match node.ways.board.as_mut() {
+            None => "Error: unsupported".to_owned(),
+            Some(board) => {
+                board.adc_multiplier = value.trim().parse::<f32>().unwrap_or(0.0).clamp(0.0, 10.0);
+                if board.adc_multiplier == 0.0 {
+                    "OK - using default board multiplier".to_owned()
+                } else {
+                    format!("OK - multiplier set to {:.3}", board.adc_multiplier)
+                }
+            }
+        },
         "name" if !value.is_empty() && !value.contains(['[', ']', '\\', ':', ',', '?', '*']) => {
             node.name = value.to_owned();
             "OK".to_owned()
@@ -723,6 +813,84 @@ mod tests {
         assert_eq!(ask("powersaving").as_deref(), Some("on"));
         assert_eq!(node.name, "Torre");
         assert_eq!(node.ways.admin_password, "x");
+    }
+
+    #[test]
+    fn its_gps_and_battery_reading_are_there_on_a_board_with_them() {
+        let mut node = repeater();
+        let ask = |node: &mut Contact, command: &str| answer(node, "", 0, command);
+        // Without: errors, as the firmware's, but for how often it looks.
+        assert_eq!(
+            ask(&mut node, "gps").as_deref(),
+            Some("Error, gps provider not found")
+        );
+        assert_eq!(
+            ask(&mut node, "gps on").as_deref(),
+            Some("Error, gps toggle not found")
+        );
+        assert_eq!(
+            ask(&mut node, "gps period").as_deref(),
+            Some("> 0 (continuous)")
+        );
+        assert_eq!(
+            ask(&mut node, "gps firstfix").as_deref(),
+            Some("Error, gps provider not found")
+        );
+        assert_eq!(
+            ask(&mut node, "get adc.multiplier").as_deref(),
+            Some("Error: unsupported")
+        );
+        assert_eq!(
+            ask(&mut node, "set adc.multiplier 1.5").as_deref(),
+            Some("Error: unsupported")
+        );
+        // With: on from the factory, and each kept as set.
+        node.ways.board = Some(crate::radio::Board {
+            gps_on: true,
+            ..crate::radio::Board::default()
+        });
+        assert_eq!(
+            ask(&mut node, "gps").as_deref(),
+            Some("> on, active, no fix, continuous")
+        );
+        assert_eq!(ask(&mut node, "gps off").as_deref(), Some("OK"));
+        assert_eq!(ask(&mut node, "gps").as_deref(), Some("> off, continuous"));
+        assert_eq!(ask(&mut node, "gps period 5m").as_deref(), Some("OK"));
+        assert_eq!(ask(&mut node, "gps period").as_deref(), Some("> 300"));
+        assert_eq!(
+            ask(&mut node, "gps").as_deref(),
+            Some("> on, waiting, no fix, periodic (300s)")
+        );
+        assert_eq!(
+            ask(&mut node, "gps period 5x").as_deref(),
+            Some("Error, invalid gps period")
+        );
+        assert_eq!(
+            ask(&mut node, "gps firstfix").as_deref(),
+            Some("> 0 (no limit)")
+        );
+        assert_eq!(
+            ask(&mut node, "gps firstfix 2d").as_deref(),
+            Some("Error, invalid first fix timeout")
+        );
+        assert_eq!(ask(&mut node, "gps firstfix 90").as_deref(), Some("OK"));
+        assert_eq!(ask(&mut node, "gps firstfix").as_deref(), Some("> 90"));
+        assert_eq!(
+            ask(&mut node, "get adc.multiplier").as_deref(),
+            Some("> 2.000")
+        );
+        assert_eq!(
+            ask(&mut node, "set adc.multiplier 1.5").as_deref(),
+            Some("OK - multiplier set to 1.500")
+        );
+        assert_eq!(
+            ask(&mut node, "get adc.multiplier").as_deref(),
+            Some("> 1.500")
+        );
+        assert_eq!(
+            ask(&mut node, "set adc.multiplier 0").as_deref(),
+            Some("OK - using default board multiplier")
+        );
     }
 
     #[test]

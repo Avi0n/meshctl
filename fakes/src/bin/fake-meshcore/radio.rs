@@ -115,6 +115,9 @@ pub struct Ways {
     /// A room that says nothing to a wrong password, rather than letting in
     /// to read.
     pub strict: bool,
+    /// A board with a GPS, whose battery reading's multiplier can be set
+    /// too, as a T-Beam's: what its console says of them.
+    pub board: Option<Board>,
     /// Listed by the radio but not found to log in to, as when a splitter
     /// in between keeps contacts of its own.
     pub missing: bool,
@@ -194,6 +197,21 @@ impl Ways {
         ways
     }
 }
+
+/// A board's GPS and battery reading, as its console sets them.
+#[derive(Debug, Clone, Default)]
+pub struct Board {
+    pub gps_on: bool,
+    /// How often its GPS looks for where it is, in seconds; 0, all the time.
+    pub gps_period: u32,
+    /// How long its GPS looks the first time, in seconds; 0, no limit.
+    pub first_fix: u32,
+    /// What its battery's reading is multiplied by; 0, its board's own.
+    pub adc_multiplier: f32,
+}
+
+/// What a board with its own battery reading multiplies it by.
+pub const BOARD_ADC_MULTIPLIER: f32 = 2.0;
 
 /// What the radio is set to, and what it holds.
 pub struct Radio {

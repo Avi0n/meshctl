@@ -4412,7 +4412,11 @@ fn direct(state: &mut MeshState, message: &ContactMessage) -> Vec<Event> {
     let mut events = Vec::new();
     if let Some(node) = state.nodes.get_mut(&from) {
         node.last_heard = Some(at);
-        node.hops_away = hops(message.path_len);
+        // Flooded, how far it came; come direct, by the route the radio
+        // has, which it says nothing of: as far as that, kept.
+        if message.path_len != NO_PATH {
+            node.hops_away = hops(message.path_len);
+        }
         if message.snr.is_some() {
             node.snr = message.snr;
         }
@@ -5026,6 +5030,36 @@ mod tests {
             _ => panic!("a message"),
         };
         assert_eq!(id(&once), id(&twice));
+    }
+
+    #[test]
+    fn a_message_come_direct_leaves_the_route_to_its_sender() {
+        let mut state = MeshState::default();
+        // A room three hops away, by two-byte hashes, as found.
+        let mut room = contact(0x47, "Sala", 3);
+        room.path_len = 0x43u8.cast_signed();
+        room.path = vec![0xa0, 0x05, 0x10, 0xe6, 0x3b, 0xd2];
+        let room = node_from(&room);
+        assert_eq!(room.hops_away, Some(3));
+        state.nodes.insert(room.num, room);
+        // Its post, come by that route: the radio says no path, as it says
+        // of anything not flooded.
+        let post = |path_len: u8| ContactMessage {
+            prefix: [0x47, 0, 0, 0, 0, 0],
+            path_len,
+            text_type: 0,
+            timestamp: 42,
+            text: "Boas".into(),
+            snr: Some(6.25),
+            author: None,
+        };
+        direct(&mut state, &post(NO_PATH));
+        let room = &state.nodes[&0x4700_0000];
+        assert_eq!(room.hops_away, Some(3));
+        assert!(room.route.is_some());
+        // Flooded, it says how far it came.
+        direct(&mut state, &post(2));
+        assert_eq!(state.nodes[&0x4700_0000].hops_away, Some(2));
     }
 
     #[test]

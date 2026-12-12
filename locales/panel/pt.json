@@ -974,6 +974,8 @@
   "mc_node_action_done": "Feito: o nó confirma.",
   "acl_title": "Lista de acesso",
   "acl_intro": "Quem pode entrar neste nó além das palavras-passe, e como quê. Cada alteração vai para o nó de imediato e a lista volta a ser lida.",
+  "acl_elsewhere": "Para deixar entrar rádios concretos sem palavra-passe, cada um como disseres, vê em",
+  "acl_passwords_elsewhere": "As palavras-passe com que entra quem as souber estão em",
   "acl_reading": "A ler a lista do nó…",
   "acl_empty": "Não há ninguém: só se entra com as palavras-passe.",
   "acl_unknown": "Um nó que o rádio não conhece",

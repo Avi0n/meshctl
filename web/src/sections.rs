@@ -59,6 +59,8 @@ pub(crate) const LOG: &str = "log";
 pub(crate) const BACKUPS: &str = "backups";
 /// A MeshCore node's access list, administered over the mesh.
 pub(crate) const ACCESS_LIST: &str = "access_list";
+/// A MeshCore node's access: its passwords, beside its access list.
+pub(crate) const MESHCORE_ACCESS: &str = "meshcore.access";
 /// A MeshCore repeater's neighbours, administered over the mesh.
 pub(crate) const NEIGHBOURS: &str = "neighbours";
 /// A MeshCore node's regions, administered over the mesh.
@@ -263,6 +265,13 @@ pub fn SectionsTab(
     // And, of a MeshCore node administered by its console, its access list.
     let access_list = move || {
         !module && crate::settings::meshcore_node() && picked.get().as_deref() == Some(ACCESS_LIST)
+    };
+    // Its passwords, whose access list is a screen of its own beside them:
+    // there, each change goes at once.
+    let meshcore_access = move || {
+        !module
+            && crate::settings::meshcore_node()
+            && picked.get().as_deref() == Some(MESHCORE_ACCESS)
     };
     // And a repeater's neighbours.
     let neighbours = move || {
@@ -544,6 +553,18 @@ pub fn SectionsTab(
                 {move || log().then(|| view! { <crate::radio_log::RadioLogPanel /> })}
                 {move || backups().then(|| view! { <crate::backups::BackupsPanel /> })}
                 {move || access_list().then(|| view! { <crate::access_list::AccessListPanel /> })}
+                {move || meshcore_access().then(|| view! {
+                    <p class="pref-elsewhere dim">
+                        {t!(i18n, acl_elsewhere)} " "
+                        <button
+                            type="button"
+                            class="link"
+                            on:click=move |_| live.open_node_screen(ACCESS_LIST.to_owned())
+                        >
+                            {t!(i18n, acl_title)}
+                        </button>
+                    </p>
+                })}
                 {move || neighbours().then(|| view! { <crate::node_neighbours::NeighboursPanel /> })}
                 {move || regions().then(|| view! { <crate::node_regions::NodeRegionsPanel /> })}
                 {move || console().then(|| view! { <crate::node::ConsolePanel /> })}

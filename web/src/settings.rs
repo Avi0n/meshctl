@@ -802,10 +802,18 @@ fn AdminMenu(
                 .filter(|s| s.module == module)
                 .map(|s| {
                     let name = s.name.clone();
-                    item(
-                        s.id,
-                        Signal::derive(move || names::section(i18n.get_locale(), &name)),
-                    )
+                    // A MeshCore node's access list, right after its passwords.
+                    let access = s.id == crate::sections::MESHCORE_ACCESS;
+                    view! {
+                        {item(
+                            s.id,
+                            Signal::derive(move || names::section(i18n.get_locale(), &name)),
+                        )}
+                        {access.then(|| item(
+                            ACCESS_LIST.to_owned(),
+                            Signal::derive(move || t_string!(i18n, acl_title).to_owned()),
+                        ))}
+                    }
                 })
                 .collect_view()
         }
@@ -823,10 +831,6 @@ fn AdminMenu(
             <nav class="admin-menu">
                 <div class="group">
                     {of(false)}
-                    {item(
-                        ACCESS_LIST.to_owned(),
-                        Signal::derive(move || t_string!(i18n, acl_title).to_owned()),
-                    )}
                     {repeater.then(|| item(
                         NEIGHBOURS.to_owned(),
                         Signal::derive(move || t_string!(i18n, remote_neighbors).to_owned()),

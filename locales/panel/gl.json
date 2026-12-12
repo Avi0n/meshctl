@@ -974,6 +974,8 @@
   "mc_node_action_done": "Feito: o nodo confírmao.",
   "acl_title": "Lista de acceso",
   "acl_intro": "Quen pode entrar neste nodo ademais de coas súas contrasinais, e como que. Cada cambio vai ao nodo ao momento e a lista vólvese ler.",
+  "acl_elsewhere": "Para deixar entrar a radios concretas sen contrasinal, cada unha como digas, mira en",
+  "acl_passwords_elsewhere": "Os contrasinais cos que entra quen os saiba están en",
   "acl_reading": "Lendo a lista do nodo…",
   "acl_empty": "Non hai ninguén: só se entra coas súas contrasinais.",
   "acl_unknown": "Un nodo que a radio non coñece",

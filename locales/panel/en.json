@@ -974,6 +974,8 @@
   "mc_node_action_done": "Done: the node says so.",
   "acl_title": "Access list",
   "acl_intro": "Who may log in to this node beyond its passwords, and as what. Each change goes to the node at once, and the list is read again.",
+  "acl_elsewhere": "To let given radios in with no password, each as you say, see",
+  "acl_passwords_elsewhere": "The passwords that let in, to whoever knows them, are in",
   "acl_reading": "Reading the list from the node…",
   "acl_empty": "Nobody is listed: only its passwords let in.",
   "acl_unknown": "A node the radio does not know",

@@ -390,6 +390,16 @@ pub fn AccessListPanel() -> impl IntoView {
                 </button>
             </div>
             {outcome_of(NEW.to_owned())}
+            <p class="pref-elsewhere dim">
+                {t!(i18n, acl_passwords_elsewhere)} " "
+                <button
+                    type="button"
+                    class="link"
+                    on:click=move |_| live.open_node_screen(crate::sections::MESHCORE_ACCESS.to_owned())
+                >
+                    {move || crate::names::section(i18n.get_locale(), "access")}
+                </button>
+            </p>
         </div>
     }
 }

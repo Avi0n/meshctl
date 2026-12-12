@@ -974,6 +974,8 @@
   "mc_node_action_done": "Hecho: el nodo lo confirma.",
   "acl_title": "Lista de acceso",
   "acl_intro": "Quién puede entrar en este nodo además de con sus contraseñas, y como qué. Cada cambio va al nodo al momento y la lista se vuelve a leer.",
+  "acl_elsewhere": "Para dejar entrar a radios concretas sin contraseña, cada una como digas, mira en",
+  "acl_passwords_elsewhere": "Las contraseñas con las que entra quien las sepa están en",
   "acl_reading": "Leyendo la lista del nodo…",
   "acl_empty": "No hay nadie: solo se entra con sus contraseñas.",
   "acl_unknown": "Un nodo que la radio no conoce",

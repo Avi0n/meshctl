@@ -28,6 +28,10 @@ fn interval_label(secs: i64) -> String {
 
 const EYE: &str = include_str!("../vendor/tabler-icons-3.51.0/icons/outline/eye.svg");
 const EYE_OFF: &str = include_str!("../vendor/tabler-icons-3.51.0/icons/outline/eye-off.svg");
+
+/// The longest a choice's label is, in letters, for its field to be a pill
+/// of its choices side by side: past it, a list.
+const PILL_LABEL: usize = 16;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use meshctl_api::{ErrorCode, FieldKind, FixedPosition, SettingsField, SettingsSection};
@@ -1079,8 +1083,17 @@ fn FieldInput(
                 .into_any()
             }
         }
-        // Two or three: a pill that slides to the one chosen.
-        FieldKind::Choice if field.choices.len() <= 3 => {
+        // Two or three, each short: a pill that slides to the one chosen.
+        // Longer, they would not fit side by side.
+        FieldKind::Choice
+            if field.choices.len() <= 3
+                && field.choices.iter().all(|code| {
+                    crate::fields::choice(i18n.get_locale_untracked(), &field_id, code)
+                        .chars()
+                        .count()
+                        <= PILL_LABEL
+                }) =>
+        {
             let options = field
                 .choices
                 .iter()

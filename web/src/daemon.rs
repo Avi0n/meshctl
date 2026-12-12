@@ -1526,6 +1526,20 @@ pub async fn remove_access(radio: RadioId, node: u32, key_start: &str) -> Result
     answer(request.send().await).await.map(|_| ())
 }
 
+/// Has a MeshCore repeater forget a neighbour, or every one with none.
+pub async fn forget_neighbours(
+    radio: RadioId,
+    node: u32,
+    neighbour: Option<u32>,
+) -> Result<(), Failure> {
+    let path = match neighbour {
+        Some(n) => format!("/radios/{radio}/nodes/{node}/neighbors/{n}"),
+        None => format!("/radios/{radio}/nodes/{node}/neighbors"),
+    };
+    let request = with_token(Request::delete(&url(&path)));
+    answer(request.send().await).await.map(|_| ())
+}
+
 pub async fn delete_waypoint(radio: RadioId, id: u32, everyone: bool) -> Result<(), Failure> {
     let request = with_token(Request::delete(&url(&format!(
         "/radios/{radio}/waypoints/{id}?everyone={everyone}"

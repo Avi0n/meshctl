@@ -34,6 +34,7 @@ mod names;
 mod node;
 mod node_actions;
 mod node_admin;
+mod node_neighbours;
 mod node_regions;
 mod notifications;
 mod notify;

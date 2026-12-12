@@ -86,7 +86,7 @@ pub fn console(
     let neighbours = radio
         .contacts
         .iter()
-        .filter(|c| c.kind == 2 && c.key != to.key)
+        .filter(|c| c.kind == 2 && c.key != to.key && to.hears(c))
         .map(|c| {
             format!(
                 "{:02X}{:02X}{:02X}{:02X}:120:28",
@@ -405,9 +405,14 @@ pub fn node_neighbours(radio: &Radio, to: &Contact) -> Vec<u8> {
     let heard: Vec<&Contact> = radio
         .contacts
         .iter()
-        .filter(|c| c.key != to.key && c.kind == 2)
+        .filter(|c| c.key != to.key && c.kind == 2 && to.hears(c))
         .collect();
-    let count = u16::try_from(heard.len() + 1).unwrap_or(0);
+    let itself = !to
+        .ways
+        .forgotten
+        .iter()
+        .any(|start| me().starts_with(start));
+    let count = u16::try_from(heard.len() + usize::from(itself)).unwrap_or(0);
     let mut data = Vec::new();
     data.extend(count.to_le_bytes());
     data.extend(count.to_le_bytes());
@@ -417,8 +422,10 @@ pub fn node_neighbours(radio: &Radio, to: &Contact) -> Vec<u8> {
         data.push(i8::try_from(28 - 8 * i).unwrap_or(0).cast_unsigned());
     }
     // And the radio itself, as one it hears.
-    data.extend(&me()[..4]);
-    data.extend(120u32.to_le_bytes());
-    data.push(18);
+    if itself {
+        data.extend(&me()[..4]);
+        data.extend(120u32.to_le_bytes());
+        data.push(18);
+    }
     data
 }

@@ -5220,6 +5220,40 @@ impl Radios {
             .await
     }
 
+    /// Has a MeshCore repeater forget a neighbour, by the start of its key
+    /// its number is, or every one with none, by its console
+    /// (`neighbor.remove`, which takes out every one whose key starts so)
+    /// as its admin. It hears them again as they send.
+    pub async fn forget_meshcore_neighbours(
+        &self,
+        id: RadioId,
+        node: u32,
+        neighbour: Option<u32>,
+    ) -> Result<(), SettingsFailure> {
+        if self.protocol(id) != Some(Protocol::Meshcore) {
+            return Err(SettingsFailure::Unsupported);
+        }
+        let mesh = self.meshcore_admin(id, node).await?;
+        if role_of(&mesh, node).as_deref() != Some("REPEATER") {
+            return Err(SettingsFailure::Unsupported);
+        }
+        let key = neighbour.map(|n| format!("{n:08x}")).unwrap_or_default();
+        let reply = mesh
+            .meshcore_remote(node, &format!("neighbor.remove {key}"), true)
+            .await
+            .map_err(node_admin_failure)?;
+        if !reply.trim().eq_ignore_ascii_case("ok") {
+            return Err(SettingsFailure::Refused(reply));
+        }
+        tracing::info!(
+            radio = id,
+            node,
+            ?neighbour,
+            "MeshCore neighbours forgotten"
+        );
+        Ok(())
+    }
+
     /// The regions a MeshCore repeater, room or sensor knows, asked of its
     /// console as its admin.
     pub async fn meshcore_node_regions(

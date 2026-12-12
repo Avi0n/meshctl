@@ -34,6 +34,8 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(admin_keys, change_admin_keys))
         .routes(routes!(act))
         .routes(routes!(change_access, remove_access))
+        .routes(routes!(forget_neighbours))
+        .routes(routes!(forget_neighbour))
         .routes(routes!(regions, change_regions))
         .routes(routes!(reorder_channels))
         .routes(routes!(remove_channel))
@@ -464,6 +466,82 @@ async fn remove_access(
     Path((radio, node, key)): Path<(RadioId, u32, String)>,
 ) -> Response {
     match state.radios.remove_meshcore_access(radio, node, &key).await {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(failure) => refused(failure),
+    }
+}
+
+/// Have a MeshCore repeater forget its neighbours
+///
+/// Every node it hears straight, by its console (`neighbor.remove`) as its
+/// admin. It hears them again as they send.
+#[utoipa::path(
+    delete,
+    path = "/radios/{radio}/nodes/{node}/neighbors",
+    tag = "settings",
+    params(
+        ("radio" = RadioId, Path, description = "The radio's id"),
+        ("node" = u32, Path, description = "The repeater's number"),
+    ),
+    responses(
+        (status = 204, description = "Forgotten"),
+        (status = 401, description = "The access token is missing or wrong", body = Error),
+        (status = 403, description = "The radio is not logged in to it as its admin: `not_admin`", body = Error),
+        (status = 404, description = "There is no such radio, or node: `invalid_node`", body = Error),
+        (status = 409, description = "The radio is not connected: `radio_not_connected`", body = Error),
+        (status = 422, description = "Not a MeshCore repeater: `unsupported_kind`", body = Error),
+        (status = 502, description = "The node would not: `radio_refused`", body = Error),
+        (status = 504, description = "The node did not answer: `radio_did_not_answer`", body = Error),
+    )
+)]
+async fn forget_neighbours(
+    State(state): State<AppState>,
+    Path((radio, node)): Path<(RadioId, u32)>,
+) -> Response {
+    match state
+        .radios
+        .forget_meshcore_neighbours(radio, node, None)
+        .await
+    {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(failure) => refused(failure),
+    }
+}
+
+/// Have a MeshCore repeater forget a neighbour
+///
+/// One node it hears straight, by the start of its key that its number
+/// is, by its console (`neighbor.remove`) as its admin. It hears it again
+/// as it sends.
+#[utoipa::path(
+    delete,
+    path = "/radios/{radio}/nodes/{node}/neighbors/{neighbor}",
+    tag = "settings",
+    params(
+        ("radio" = RadioId, Path, description = "The radio's id"),
+        ("node" = u32, Path, description = "The repeater's number"),
+        ("neighbor" = u32, Path, description = "The number of the neighbour to forget"),
+    ),
+    responses(
+        (status = 204, description = "Forgotten"),
+        (status = 401, description = "The access token is missing or wrong", body = Error),
+        (status = 403, description = "The radio is not logged in to it as its admin: `not_admin`", body = Error),
+        (status = 404, description = "There is no such radio, or node: `invalid_node`", body = Error),
+        (status = 409, description = "The radio is not connected: `radio_not_connected`", body = Error),
+        (status = 422, description = "Not a MeshCore repeater: `unsupported_kind`", body = Error),
+        (status = 502, description = "The node would not: `radio_refused`", body = Error),
+        (status = 504, description = "The node did not answer: `radio_did_not_answer`", body = Error),
+    )
+)]
+async fn forget_neighbour(
+    State(state): State<AppState>,
+    Path((radio, node, neighbor)): Path<(RadioId, u32, u32)>,
+) -> Response {
+    match state
+        .radios
+        .forget_meshcore_neighbours(radio, node, Some(neighbor))
+        .await
+    {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err(failure) => refused(failure),
     }

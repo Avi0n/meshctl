@@ -100,6 +100,15 @@ fn said(node: &mut Contact, neighbours: &str, clock: u32, command: &str) -> Opti
             format!("{:02}:{:02} - fake clock UTC", at / 3600 % 24, at / 60 % 60)
         }
         "neighbors" => neighbours.to_owned(),
+        // As the firmware: by as many whole bytes as are given, none for
+        // every one.
+        "neighbor.remove" => match hex(rest) {
+            Some(start) => {
+                node.ways.forgotten.push(start);
+                "OK".to_owned()
+            }
+            None => "ERR: bad pubkey".to_owned(),
+        },
         "advert.zerohop" => "OK - zerohop advert sent".to_owned(),
         "advert" => "OK - Advert sent".to_owned(),
         "clear" if rest == "stats" => "(OK - stats reset)".to_owned(),
@@ -616,6 +625,17 @@ fn set(node: &mut Contact, config: &str) -> String {
     answer
 }
 
+/// Bytes written in hex, two digits each.
+fn hex(text: &str) -> Option<Vec<u8>> {
+    if !text.len().is_multiple_of(2) {
+        return None;
+    }
+    (0..text.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(text.get(i..i + 2)?, 16).ok())
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -696,6 +716,36 @@ mod tests {
             Some("Err - invalid params")
         );
         assert_eq!(node.ways.acl, Some(vec![]));
+    }
+
+    #[test]
+    fn it_forgets_neighbours_by_the_start_of_their_keys() {
+        let mut node = repeater();
+        let mut other = repeater();
+        other.key = [0xab; 32];
+        assert!(node.hears(&other));
+        assert_eq!(
+            answer(&mut node, "", 0, "neighbor.remove abc").as_deref(),
+            Some("ERR: bad pubkey")
+        );
+        assert_eq!(
+            answer(&mut node, "", 0, "neighbor.remove cdcdcdcd").as_deref(),
+            Some("OK")
+        );
+        assert!(node.hears(&other));
+        assert_eq!(
+            answer(&mut node, "", 0, "neighbor.remove abababab").as_deref(),
+            Some("OK")
+        );
+        assert!(!node.hears(&other));
+        // None, every one.
+        other.key = [0x12; 32];
+        assert!(node.hears(&other));
+        assert_eq!(
+            answer(&mut node, "", 0, "neighbor.remove ").as_deref(),
+            Some("OK")
+        );
+        assert!(!node.hears(&other));
     }
 
     #[test]

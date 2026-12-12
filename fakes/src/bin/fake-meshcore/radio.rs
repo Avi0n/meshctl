@@ -73,6 +73,17 @@ pub struct Contact {
     pub ways: Ways,
 }
 
+impl Contact {
+    /// Whether a repeater still has a node among its neighbours.
+    pub fn hears(&self, other: &Contact) -> bool {
+        !self
+            .ways
+            .forgotten
+            .iter()
+            .any(|start| other.key.starts_with(start))
+    }
+}
+
 /// How a contact behaves: whether it answers, and as its kind has it, its
 /// passwords, a room's posts, what the radio logged in to it as.
 #[derive(Debug, Clone, Default)]
@@ -89,6 +100,9 @@ pub struct Ways {
     /// in to read, which a subscription to its telemetry takes; none if
     /// empty.
     pub read_only_password: String,
+    /// A repeater's neighbours it was told to forget, by the start of
+    /// their keys: an empty one, every one.
+    pub forgotten: Vec<Vec<u8>>,
     /// What a companion tells the radio of its telemetry, asked, as the
     /// firmware's `TELEM_PERM_*` bits: its battery (without which it says
     /// nothing), where it is, its sensors. None by default, as a factory

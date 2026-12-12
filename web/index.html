@@ -2168,7 +2168,8 @@
       .facts .copyable .icon-button svg { width: 16px; height: 16px; }
       .facts .public-key { font-size: 12px; font-weight: 400; }
       .node-page button.link,
-      .packet-neighbours button.link {
+      .packet-neighbours button.link,
+      .acl-who button.link {
         padding: 0;
         border: 0;
         background: none;
@@ -2176,11 +2177,15 @@
         font: inherit;
         cursor: pointer;
       }
-      .node-page button.link:hover,
-      .packet-neighbours button.link:hover { text-decoration: underline; }
+      .node-page button.link:hover:where(:not(:disabled)),
+      .packet-neighbours button.link:hover:where(:not(:disabled)),
+      .acl-who button.link:hover:where(:not(:disabled)) { text-decoration: underline; }
+      /* A neighbour the radio does not know: its name, as text. */
+      .acl-who button.link:disabled { color: inherit; opacity: 1; }
       .neighbours { list-style: none; margin: 0; padding: 0; columns: 2 220px; column-gap: 24px; }
       .neighbours li { display: flex; gap: 8px; padding: 4px 0; break-inside: avoid; }
-      .neighbours .snr { margin-left: auto; color: var(--mc-muted); font-variant-numeric: tabular-nums; }
+      .neighbours li > .link { text-align: left; }
+      .neighbours .heard { margin-left: auto; text-align: right; color: var(--mc-muted); font-variant-numeric: tabular-nums; }
       .neighbours:not(.all) .extra { display: none; }
       .node-page button.neighbours-more,
       .packet-neighbours button.neighbours-more { margin-top: 6px; font-size: 13px; }
@@ -2401,6 +2406,34 @@
       .remote-link { flex-wrap: wrap; }
       .remote-link input { flex: 1 1 180px; }
       .remote-link select { flex: 0 1 auto; min-width: 0; max-width: 100%; }
+      /* A repeater's neighbours: who, how it is heard, and a bin to forget
+         it; on a phone, the first two one over the other beside the bin. */
+      .neighbour-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto auto;
+        align-items: center;
+        gap: 4px 12px;
+        padding: 10px 14px;
+      }
+      .neighbour-row .remote-outcome { grid-column: 1 / -1; padding: 0; }
+      .neighbour-forget { display: inline-flex; align-items: center; gap: 6px; }
+      .neighbour-forget .icon { display: inline-flex; }
+      .neighbour-forget .icon svg { width: 16px; height: 16px; }
+      @media (max-width: 835px) {
+        .neighbour-row { grid-template-columns: minmax(0, 1fr) auto; }
+        .neighbour-row .acl-who { grid-column: 1; grid-row: 1; }
+        .neighbour-row .neighbour-heard { grid-column: 1; grid-row: 2; font-size: 13px; }
+        .neighbour-forget {
+          grid-column: 2;
+          grid-row: 1 / span 2;
+          justify-content: center;
+          width: 38px;
+          height: 38px;
+          padding: 0;
+        }
+        .neighbour-forget .label { display: none; }
+        .neighbour-forget .icon svg { width: 18px; height: 18px; }
+      }
       @media (max-width: 835px) {
         .acl-who { flex-basis: 100%; }
         .acl-controls { width: 100%; }

@@ -4517,8 +4517,9 @@ fn RemoteNeighbors() -> impl IntoView {
                                 >
                                     {name}
                                 </button>
-                                <span class="snr">
-                                    {format!("{:.1} dB · ", n.snr)}
+                                <span class="heard">
+                                    {snr_view(n.snr)}
+                                    " · "
                                     {t_string!(i18n, node_ago).replace("{ago}", &duration(u64::from(n.seconds_ago)))}
                                 </span>
                             </li>

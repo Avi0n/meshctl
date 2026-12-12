@@ -19,8 +19,8 @@ use crate::names;
 use crate::preferences::pills;
 use crate::radios::Switch;
 use crate::sections::{
-    ACCESS_LIST, ACTIONS, CONSOLE, NODES, REGIONS, SECURITY, SaveBar, SectionEdits, SectionsTab,
-    clear_when_synced,
+    ACCESS_LIST, ACTIONS, CONSOLE, NEIGHBOURS, NODES, REGIONS, SECURITY, SaveBar, SectionEdits,
+    SectionsTab, clear_when_synced,
 };
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -811,6 +811,14 @@ fn AdminMenu(
         }
     };
     if meshcore {
+        // A repeater's neighbours, which only a repeater keeps.
+        let repeater = crate::settings::node_of().is_some_and(|node| {
+            live.nodes.with_untracked(|nodes| {
+                nodes
+                    .get(&node)
+                    .is_some_and(|n| n.role.as_deref() == Some("REPEATER"))
+            })
+        });
         return view! {
             <nav class="admin-menu">
                 <div class="group">
@@ -819,6 +827,10 @@ fn AdminMenu(
                         ACCESS_LIST.to_owned(),
                         Signal::derive(move || t_string!(i18n, acl_title).to_owned()),
                     )}
+                    {repeater.then(|| item(
+                        NEIGHBOURS.to_owned(),
+                        Signal::derive(move || t_string!(i18n, remote_neighbors).to_owned()),
+                    ))}
                     {item(REGIONS.to_owned(), named("regions"))}
                     {item(
                         CONSOLE.to_owned(),

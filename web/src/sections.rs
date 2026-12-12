@@ -59,6 +59,8 @@ pub(crate) const LOG: &str = "log";
 pub(crate) const BACKUPS: &str = "backups";
 /// A MeshCore node's access list, administered over the mesh.
 pub(crate) const ACCESS_LIST: &str = "access_list";
+/// A MeshCore repeater's neighbours, administered over the mesh.
+pub(crate) const NEIGHBOURS: &str = "neighbours";
 /// A MeshCore node's regions, administered over the mesh.
 pub(crate) const REGIONS: &str = "regions";
 /// A MeshCore node's console, administered over the mesh.
@@ -262,6 +264,10 @@ pub fn SectionsTab(
     let access_list = move || {
         !module && crate::settings::meshcore_node() && picked.get().as_deref() == Some(ACCESS_LIST)
     };
+    // And a repeater's neighbours.
+    let neighbours = move || {
+        !module && crate::settings::meshcore_node() && picked.get().as_deref() == Some(NEIGHBOURS)
+    };
     // And its console.
     let console = move || {
         !module && crate::settings::meshcore_node() && picked.get().as_deref() == Some(CONSOLE)
@@ -279,7 +285,17 @@ pub fn SectionsTab(
         let picked = picked.get();
         if matches!(
             picked.as_deref(),
-            Some(SECURITY | ACTIONS | NODES | LOG | BACKUPS | ACCESS_LIST | REGIONS | CONSOLE)
+            Some(
+                SECURITY
+                    | ACTIONS
+                    | NODES
+                    | LOG
+                    | BACKUPS
+                    | ACCESS_LIST
+                    | NEIGHBOURS
+                    | REGIONS
+                    | CONSOLE
+            )
         ) {
             return None;
         }
@@ -528,6 +544,7 @@ pub fn SectionsTab(
                 {move || log().then(|| view! { <crate::radio_log::RadioLogPanel /> })}
                 {move || backups().then(|| view! { <crate::backups::BackupsPanel /> })}
                 {move || access_list().then(|| view! { <crate::access_list::AccessListPanel /> })}
+                {move || neighbours().then(|| view! { <crate::node_neighbours::NeighboursPanel /> })}
                 {move || regions().then(|| view! { <crate::node_regions::NodeRegionsPanel /> })}
                 {move || console().then(|| view! { <crate::node::ConsolePanel /> })}
             </div>

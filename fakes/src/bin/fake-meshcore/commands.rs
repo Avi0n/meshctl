@@ -397,6 +397,43 @@ pub fn answer(
             reply.extend(answer.as_bytes());
             vec![reply]
         }
+        // SEND_STATUS_REQ: a key; the status, as SEND_BINARY_REQ's, asked
+        // the old way, which apps still take: told by the start of its key,
+        // not by a tag, as the firmware does.
+        0x1b => {
+            let Some(key) = key_in(data) else {
+                return error(6);
+            };
+            let Some(to) = radio.contacts.iter().find(|c| c.key == key).cloned() else {
+                return error(2);
+            };
+            let tag: [u8; 4] = u32::try_from(random(u64::from(u32::MAX)))
+                .unwrap_or(1)
+                .to_le_bytes();
+            let mut sent = vec![0x06, u8::from(to.flood())];
+            sent.extend(tag);
+            sent.extend(3_000u32.to_le_bytes());
+            meshctl_fakes::say!(
+                "status asked of {:?}, logged in as {:?}",
+                to.name,
+                to.ways.login
+            );
+            let answers = to.ways.answers && to.ways.login.is_some() && matches!(to.kind, 2 | 3);
+            if answers {
+                let status = node_status(&to, to.kind == 3);
+                let events = events.clone();
+                let heard = heard_from(&to, PAYLOAD_RESPONSE, &tag, 4 + status.len());
+                tokio::spawn(async move {
+                    tokio::time::sleep(Duration::from_millis(700 + random(1_000))).await;
+                    let _ = events.send(Event::Push(heard));
+                    let mut push = vec![0x87, 0];
+                    push.extend(&key[..6]);
+                    push.extend(status);
+                    let _ = events.send(Event::Push(push));
+                });
+            }
+            vec![sent]
+        }
         // SEND_BINARY_REQ: a key, then a request to a node logged in to.
         // Its repeaters and its room answer as the firmware does, as far as
         // the login lets: nothing to one not logged in, the access list
@@ -1388,6 +1425,44 @@ mod as_the_firmware {
         let sent = answer(&ask, &radio, &events);
         assert_eq!(sent[0][0], 0x06);
         assert_eq!(sent[0].len(), 10);
+    }
+
+    #[tokio::test]
+    async fn a_status_asked_the_old_way_is_told_by_the_start_of_its_key() {
+        let (radio, events) = radio();
+        let mut heard = events.subscribe();
+        let key = [0x56; 32];
+        let ask = [&[0x1b][..], &key].concat();
+        // One not kept: not found.
+        assert_eq!(answer(&ask, &radio, &events), error(2));
+        answer(&add_contact(key), &radio, &events);
+        {
+            let mut radio = radio.lock().unwrap();
+            let repeater = radio.keyed(&key).unwrap();
+            repeater.kind = 2;
+            repeater.ways = Ways::of_kind(2);
+        }
+        // Not logged in: sent, and nothing comes back.
+        assert_eq!(answer(&ask, &radio, &events)[0][0], 0x06);
+        answer(&[&[0x1a][..], &key].concat(), &radio, &events);
+        while let Ok(Event::Push(frame)) = heard.try_recv() {
+            assert_ne!(frame[0], 0x87);
+        }
+        // Logged in: its status, by the first six bytes of its key; its
+        // figures as live, each time others.
+        let sent = answer(&ask, &radio, &events);
+        assert_eq!(sent[0][0], 0x06);
+        assert_eq!(sent[0].len(), 10);
+        let status = loop {
+            if let Event::Push(frame) = heard.recv().await.unwrap()
+                && frame[0] == 0x87
+            {
+                break frame;
+            }
+        };
+        assert_eq!(status[..8], [&[0x87, 0][..], &key[..6]].concat());
+        let repeater = radio.lock().unwrap().keyed(&key).unwrap().clone();
+        assert_eq!(status.len() - 8, node_status(&repeater, false).len());
     }
 
     #[tokio::test]

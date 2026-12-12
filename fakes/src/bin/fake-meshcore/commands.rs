@@ -292,7 +292,9 @@ pub fn answer(
                         let mut taken = vec![0x85, u8::from(acl == 3)];
                         taken.extend(&key[..6]);
                         taken.extend(clock.to_le_bytes());
-                        taken.extend([acl, 1]);
+                        // Its firmware's level, as each kind says it: a
+                        // repeater's 2, as it tells its owner; others' 1.
+                        taken.extend([acl, if to.kind == 2 { 2 } else { 1 }]);
                         let _ = events.send(Event::Push(taken));
                         if waiting > 0 {
                             tokio::time::sleep(Duration::from_millis(1_500)).await;
@@ -1499,7 +1501,11 @@ mod as_the_firmware {
         assert_eq!(packet.path[2..4], kept.out_path[..2]);
         assert_eq!(packet.payload[..2], [me()[0], key[0]]);
         assert_eq!(next().await, [&[0x81][..], &key].concat());
-        assert_eq!(next().await[0], 0x85);
+        // Taken, saying a repeater's firmware level: 2, as it tells its
+        // owner.
+        let taken = next().await;
+        assert_eq!(taken[0], 0x85);
+        assert_eq!(taken.last(), Some(&2));
     }
 
     #[tokio::test]

@@ -1241,7 +1241,11 @@ fn AdvancedTab(draft: Draft, part: DevicePart) -> impl IntoView {
                                             if n == 1 {
                                                 t_string!(i18n, mc_hash_byte).to_owned()
                                             } else {
-                                                t_string!(i18n, mc_hash_bytes).replace("{n}", &n.to_string())
+                                                // As many hops as fit in its 64 bytes, by
+                                                // a count of six bits.
+                                                t_string!(i18n, mc_hash_bytes)
+                                                    .replace("{n}", &n.to_string())
+                                                    .replace("{hops}", &(64 / n).min(63).to_string())
                                             }
                                         }}
                                     </option>

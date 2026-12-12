@@ -390,18 +390,18 @@ pub const FIELDS: &[Field] = &[
         0.0,
         1.0,
     ),
-    within(
+    // By the firmware's mode: the bytes, less one.
+    choices(
         field(
             RADIO,
             "path_hash_mode",
             "Path hash size",
-            "How many bytes each hop's hash takes in what it sends, less one: 0 to 2.",
-            Integer,
+            "What each hop takes in the path of what it sends. More bytes tell repeaters apart better, but fewer hops fit.",
+            Choice,
             "get path.hash.mode",
             "set path.hash.mode",
         ),
-        0.0,
-        2.0,
+        &["0", "1", "2"],
     ),
     field(
         RADIO,

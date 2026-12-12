@@ -387,6 +387,7 @@ fn fields(
                 diy_only: said.diy_only,
                 value: Some(Json::Array(set)),
                 set: number != 0,
+                write_only: false,
             });
             continue;
         }
@@ -409,6 +410,7 @@ fn fields(
                 diy_only: said.diy_only,
                 value: Some(Json::String(address(number))),
                 set: number != 0,
+                write_only: false,
             });
             continue;
         }
@@ -425,6 +427,7 @@ fn fields(
             diy_only: said.diy_only,
             value: (reveal || !said.secret).then(|| to_json(&value, &kind)),
             set: is_set(&value),
+            write_only: false,
         });
     }
 }

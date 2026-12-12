@@ -432,7 +432,7 @@
         padding: 6px 12px;
       }
       button { cursor: pointer; }
-      button:hover { border-color: var(--mc-primary); }
+      button:hover:where(:not(:disabled)) { border-color: var(--mc-primary); }
       /*
        * Focus, in the accent: a ring around what the keyboard is on, and the
        * edge of a field being written in. The browser's own controls (check
@@ -1530,7 +1530,7 @@
         padding: 0;
         color: var(--mc-muted);
       }
-      .icon-button:hover,
+      .icon-button:hover:where(:not(:disabled)),
       .icon-button.on { color: var(--mc-text); }
       .icon-button svg { width: 18px; height: 18px; }
       .save-bar { display: flex; justify-content: flex-end; gap: 8px; }

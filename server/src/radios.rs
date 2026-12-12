@@ -1140,6 +1140,17 @@ fn attempts(rows: &[crate::store::RouteRow]) -> Vec<Option<u32>> {
         .collect()
 }
 
+/// A node's role, as the radio knows it.
+fn role_of(mesh: &Mesh, node: u32) -> Option<String> {
+    mesh.read(|state| {
+        state
+            .nodes
+            .get(&node)
+            .and_then(|n| n.user.as_ref())
+            .map(|u| u.role.clone())
+    })
+}
+
 /// The region a packet went in, by its name, told by the regions whose keys
 /// are known: found nearby, of a channel, or the radio's default; `?` when
 /// none of them is it.
@@ -3661,11 +3672,27 @@ impl Radios {
         section: &str,
         field: &str,
     ) -> Result<Option<SectionSecret>, SettingsFailure> {
-        let value = self
-            .with_settings(id, whose, &[section], false, |settings| {
-                crate::sections::secret(settings, section, field)
-            })
-            .await?;
+        let value = match (self.protocol(id), whose) {
+            // A MeshCore node's, as its console said it reading its section.
+            (Some(Protocol::Meshcore), Whose::Node(node)) => {
+                self.meshcore_node_section(id, node, section, false).await?;
+                let role = role_of(&self.mesh(id).ok_or(SettingsFailure::NoSuchRadio)?, node)
+                    .unwrap_or_default();
+                self.meshcore_said
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .get(&(id, node))
+                    .and_then(|said| {
+                        crate::meshcore_remote::secret_said(section, &role, field, said)
+                    })
+            }
+            _ => {
+                self.with_settings(id, whose, &[section], false, |settings| {
+                    crate::sections::secret(settings, section, field)
+                })
+                .await?
+            }
+        };
         if value.is_some() {
             tracing::info!(
                 radio = id,
@@ -4857,13 +4884,7 @@ impl Radios {
     pub fn node_sections(&self, id: RadioId, node: u32) -> Result<Vec<String>, SettingsFailure> {
         if self.protocol(id) == Some(Protocol::Meshcore) {
             let mesh = self.mesh(id).ok_or(SettingsFailure::NoSuchRadio)?;
-            let role = mesh.read(|state| {
-                state
-                    .nodes
-                    .get(&node)
-                    .and_then(|n| n.user.as_ref())
-                    .map(|u| u.role.clone())
-            });
+            let role = role_of(&mesh, node);
             return match role.as_deref() {
                 Some("REPEATER" | "ROOM" | "SENSOR") => Ok(crate::meshcore_remote::offered(
                     role.as_deref().unwrap_or_default(),
@@ -4931,7 +4952,8 @@ impl Radios {
             return Err(SettingsFailure::Invalid(section.to_owned()));
         }
         let mesh = self.meshcore_admin(id, node).await?;
-        for get in remote::reads(section) {
+        let role = role_of(&mesh, node).unwrap_or_default();
+        for get in remote::reads(section, &role) {
             let have = self
                 .meshcore_said
                 .lock()
@@ -4959,7 +4981,7 @@ impl Radios {
             .get(&(id, node))
             .cloned()
             .unwrap_or_default();
-        remote::section(section, &said).ok_or(SettingsFailure::Unsupported)
+        remote::section(section, &role, &said).ok_or(SettingsFailure::Unsupported)
     }
 
     /// Changes some settings of a MeshCore node's section by its console, a
@@ -4984,7 +5006,8 @@ impl Radios {
             .get(&(id, node))
             .cloned()
             .unwrap_or_default();
-        let commands = remote::commands(section, values, &said)
+        let role = role_of(&mesh, node).unwrap_or_default();
+        let commands = remote::commands(section, &role, values, &said)
             .map_err(|why| SettingsFailure::Invalid(why.0))?;
         let mut reboots = false;
         for command in &commands {

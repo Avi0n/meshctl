@@ -38,6 +38,9 @@ pub struct Field {
     pub part: Option<usize>,
     /// What goes before its value to write it.
     pub set: &'static str,
+    /// The roles of the nodes it is shown for, as their firmwares take it;
+    /// none for every one.
+    pub roles: &'static [&'static str],
 }
 
 /// The sections, by their ids, and their names, as the codes' catalog has
@@ -83,7 +86,18 @@ const fn field(
         get: Some(get),
         part: None,
         set,
+        roles: &[],
     }
+}
+
+const fn only(mut field: Field, roles: &'static [&'static str]) -> Field {
+    field.roles = roles;
+    field
+}
+
+/// Whether a setting is one a node of a role has.
+fn applies(field: &Field, role: &str) -> bool {
+    field.roles.is_empty() || field.roles.contains(&role)
 }
 
 const fn within(mut field: Field, min: f64, max: f64) -> Field {
@@ -479,38 +493,65 @@ pub const FIELDS: &[Field] = &[
         ),
         None,
     ),
-    secret(
+    // A repeater lets anyone in as a guest with its guest password empty;
+    // a sensor, no one.
+    only(
+        secret(
+            field(
+                ACCESS,
+                "guest_password",
+                "Guest password",
+                "What logs in to it as a guest. Empty, on a repeater anyone gets in as a guest, with no password; on a sensor, no guest does. It has to differ from the others.",
+                Text,
+                "",
+                "set guest.password",
+            ),
+            Some("get guest.password"),
+        ),
+        &["REPEATER", "SENSOR"],
+    ),
+    // A room's guest password is its own, which lets in to read and post.
+    only(
+        secret(
+            field(
+                ACCESS,
+                "room_password",
+                "Room password",
+                "What lets in to read and post. Empty, anyone gets in to read and post, with no password. It has to differ from the admin's.",
+                Text,
+                "",
+                "set guest.password",
+            ),
+            Some("get guest.password"),
+        ),
+        &["ROOM"],
+    ),
+    only(
+        secret(
+            field(
+                ACCESS,
+                "read_only_password",
+                "Read-only password",
+                "What logs in to it to read only; empty, none. It has to differ from the others.",
+                Text,
+                "",
+                "set ro.password",
+            ),
+            Some("get ro.password"),
+        ),
+        &["REPEATER", "SENSOR"],
+    ),
+    only(
         field(
             ACCESS,
-            "guest_password",
-            "Guest password",
-            "What logs in to it as a guest; empty, none. It has to differ from the others.",
-            Text,
-            "",
-            "set guest.password",
+            "allow_read_only",
+            "Let anyone read",
+            "Whether one who logs in without the room's password, or with a wrong one, gets in to read, not to post; if not, the room does not answer them.",
+            Bool,
+            "get allow.read.only",
+            "set allow.read.only",
         ),
-        Some("get guest.password"),
-    ),
-    secret(
-        field(
-            ACCESS,
-            "read_only_password",
-            "Read-only password",
-            "What logs in to it to read only; empty, none. It has to differ from the others.",
-            Text,
-            "",
-            "set ro.password",
-        ),
-        Some("get ro.password"),
-    ),
-    field(
-        ACCESS,
-        "allow_read_only",
-        "Let anyone read",
-        "Whether a login with any password, or none, may read it.",
-        Bool,
-        "get allow.read.only",
-        "set allow.read.only",
+        &["ROOM"],
     ),
     field(
         POWER,
@@ -575,12 +616,13 @@ pub fn offered(role: &str) -> Vec<String> {
         .collect()
 }
 
-/// The commands that read a section's settings, each once.
-pub fn reads(section: &str) -> Vec<&'static str> {
+/// The commands that read a section's settings, each once, for a node of
+/// a role.
+pub fn reads(section: &str, role: &str) -> Vec<&'static str> {
     let mut out: Vec<&'static str> = Vec::new();
     for get in FIELDS
         .iter()
-        .filter(|f| f.section == section)
+        .filter(|f| f.section == section && applies(f, role))
         .filter_map(|f| f.get)
     {
         if !out.contains(&get) {
@@ -650,13 +692,13 @@ fn value(field: &Field, said: &str) -> Option<Json> {
     }
 }
 
-/// A section of a node, as much of it as its console said: none if it
-/// knows none of it.
-pub fn section(id: &str, said: &Said) -> Option<SettingsSection> {
+/// A section of a node of a role, as much of it as its console said: none
+/// if it knows none of it.
+pub fn section(id: &str, role: &str, said: &Said) -> Option<SettingsSection> {
     let name = SECTIONS.iter().find(|(s, _)| *s == id)?.1;
     let fields: Vec<SettingsField> = FIELDS
         .iter()
-        .filter(|f| f.section == id)
+        .filter(|f| f.section == id && applies(f, role))
         // Its GPS's period and first fix, only with a GPS, whatever they say.
         .filter(|f| !f.name.starts_with("gps_") || said.get("gps").is_some_and(Option::is_some))
         .filter_map(|f| {
@@ -683,6 +725,7 @@ pub fn section(id: &str, said: &Said) -> Option<SettingsSection> {
                 diy_only: false,
                 value,
                 set,
+                write_only: f.secret && f.get.is_none(),
             })
         })
         .collect();
@@ -740,11 +783,23 @@ fn written(field: &Field, value: &Json) -> Option<String> {
 #[derive(Debug, PartialEq, Eq)]
 pub struct Invalid(pub String);
 
+/// A secret setting of a node of a role, as its console said it: none if it
+/// is no secret it says, or it is empty.
+pub fn secret_said(section: &str, role: &str, name: &str, said: &Said) -> Option<String> {
+    let field = FIELDS
+        .iter()
+        .find(|f| f.section == section && f.name == name && applies(f, role) && f.secret)?;
+    said.get(field.get?)?
+        .clone()
+        .filter(|secret| !secret.is_empty())
+}
+
 /// The console's commands that make a section's change, in order: its
 /// radio's parameters together, from those said for the rest; nothing for
 /// a value as it is.
 pub fn commands(
     section: &str,
+    role: &str,
     values: &BTreeMap<String, Json>,
     said: &Said,
 ) -> Result<Vec<String>, Invalid> {
@@ -753,7 +808,7 @@ pub fn commands(
     for (name, value) in values {
         let field = FIELDS
             .iter()
-            .find(|f| f.section == section && f.name == name)
+            .find(|f| f.section == section && f.name == name && applies(f, role))
             .ok_or_else(|| Invalid(name.clone()))?;
         let text = written(field, value).ok_or_else(|| Invalid(name.clone()))?;
         if let Some(part) = field.part {
@@ -785,7 +840,7 @@ pub fn commands(
         // nothing; an admin's never, which would let anyone in.
         lines.push(match (field.name, text.is_empty()) {
             ("admin_password", true) => return Err(Invalid(name.clone())),
-            ("guest_password", true) => "set guest.password ".to_owned(),
+            ("guest_password" | "room_password", true) => "set guest.password ".to_owned(),
             ("read_only_password", true) => "set ro.password".to_owned(),
             _ => format!("{} {text}", field.set),
         });
@@ -866,7 +921,7 @@ mod tests {
             ("get cad", Some("off")),
             ("get radio.rxgain", None),
         ]);
-        let radio = section(RADIO, &read).unwrap();
+        let radio = section(RADIO, "REPEATER", &read).unwrap();
         let value = |name: &str| {
             radio
                 .fields
@@ -882,21 +937,85 @@ mod tests {
         // Not known, or not asked: not there.
         assert!(radio.fields.iter().all(|f| f.name != "rx_gain"));
         assert!(radio.fields.iter().all(|f| f.name != "rx_delay"));
-        assert!(section(POWER, &Said::new()).is_none());
+        assert!(section(POWER, "REPEATER", &Said::new()).is_none());
 
-        let access = section(
-            ACCESS,
-            &said(&[
-                ("get guest.password", Some("")),
-                ("get ro.password", Some("secret")),
-                ("get allow.read.only", Some("off")),
-            ]),
-        )
-        .unwrap();
+        let read = said(&[
+            ("get guest.password", Some("")),
+            ("get ro.password", Some("secret")),
+            ("get allow.read.only", Some("off")),
+        ]);
+        let access = section(ACCESS, "REPEATER", &read).unwrap();
         let field = |name: &str| access.fields.iter().find(|f| f.name == name).unwrap();
         assert!(field("admin_password").secret && field("admin_password").set);
         assert!(!field("guest_password").set);
         assert!(field("read_only_password").set && field("read_only_password").value.is_none());
+        // What only a room heeds, not on a repeater.
+        assert!(access.fields.iter().all(|f| f.name != "allow_read_only"));
+        assert!(access.fields.iter().all(|f| f.name != "room_password"));
+    }
+
+    #[test]
+    fn each_role_has_the_access_its_firmware_heeds() {
+        let names = |role: &str| -> Vec<&str> {
+            FIELDS
+                .iter()
+                .filter(|f| f.section == ACCESS && applies(f, role))
+                .map(|f| f.name)
+                .collect()
+        };
+        assert_eq!(
+            names("REPEATER"),
+            ["admin_password", "guest_password", "read_only_password"]
+        );
+        assert_eq!(
+            names("SENSOR"),
+            ["admin_password", "guest_password", "read_only_password"]
+        );
+        assert_eq!(
+            names("ROOM"),
+            ["admin_password", "room_password", "allow_read_only"]
+        );
+        // Nor is what a room has not read of it.
+        assert!(!reads(ACCESS, "ROOM").contains(&"get ro.password"));
+        assert!(!reads(ACCESS, "REPEATER").contains(&"get allow.read.only"));
+        // Its passwords read back as its console says them, but the admin's,
+        // which it never says, nor one empty.
+        let read = said(&[
+            ("get guest.password", Some("abierta")),
+            ("get ro.password", Some("")),
+        ]);
+        assert_eq!(
+            secret_said(ACCESS, "ROOM", "room_password", &read).as_deref(),
+            Some("abierta")
+        );
+        assert_eq!(
+            secret_said(ACCESS, "REPEATER", "room_password", &read),
+            None
+        );
+        assert_eq!(
+            secret_said(ACCESS, "REPEATER", "read_only_password", &read),
+            None
+        );
+        assert_eq!(secret_said(ACCESS, "ROOM", "admin_password", &read), None);
+        let room = section(ACCESS, "ROOM", &read).unwrap();
+        let write_only = |name: &str| {
+            room.fields
+                .iter()
+                .find(|f| f.name == name)
+                .unwrap()
+                .write_only
+        };
+        assert!(write_only("admin_password") && !write_only("room_password"));
+        // A room's password, emptied, is its guest password with a space.
+        let values: BTreeMap<String, Json> = [("room_password".to_owned(), json!(""))].into();
+        assert_eq!(
+            commands(ACCESS, "ROOM", &values, &Said::new()).unwrap(),
+            ["set guest.password "]
+        );
+        assert_eq!(
+            commands(ACCESS, "REPEATER", &values, &Said::new()),
+            Err(Invalid("room_password".to_owned()))
+        );
     }
 
     #[test]
@@ -913,7 +1032,7 @@ mod tests {
         ]
         .into();
         assert_eq!(
-            commands(RADIO, &values, &read).unwrap(),
+            commands(RADIO, "REPEATER", &values, &read).unwrap(),
             ["set radio 869.618,62.5,9,8"]
         );
         let values: BTreeMap<String, Json> = [
@@ -921,10 +1040,13 @@ mod tests {
             ("owner_info".to_owned(), json!("Óscar\nham")),
         ]
         .into();
-        assert_eq!(commands(NODE, &values, &read).unwrap(), ["set name Torre"]);
+        assert_eq!(
+            commands(NODE, "REPEATER", &values, &read).unwrap(),
+            ["set name Torre"]
+        );
         let values: BTreeMap<String, Json> = [("flood_max".to_owned(), json!(65))].into();
         assert_eq!(
-            commands(REPEAT, &values, &read),
+            commands(REPEAT, "REPEATER", &values, &read),
             Err(Invalid("flood_max".to_owned()))
         );
         let values: BTreeMap<String, Json> = [
@@ -934,7 +1056,7 @@ mod tests {
         ]
         .into();
         assert_eq!(
-            commands(ACCESS, &values, &read).unwrap(),
+            commands(ACCESS, "REPEATER", &values, &read).unwrap(),
             ["password new one", "set guest.password ", "set ro.password"]
         );
     }

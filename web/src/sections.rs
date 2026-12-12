@@ -1259,17 +1259,48 @@ fn FieldInput(
         }
         FieldKind::Text if field.secret => {
             let set = field.set;
+            let write_only = field.write_only;
             let live = expect_context::<Live>();
             let node = crate::settings::node_of();
             // The secret itself, while shown: asked for then, and nowhere
             // else; gone as it is hidden, or the page goes.
             let shown = RwSignal::new(None::<String>);
+            // Whether what is in it is shown: what is typed, or the secret
+            // kept, once asked for.
+            let seeing = RwSignal::new(false);
+            let typed = Memo::new({
+                let edit = edit.clone();
+                move |_| {
+                    edit()
+                        .and_then(|v| v.as_str().map(|s| !s.is_empty()))
+                        .unwrap_or(false)
+                }
+            });
+            // Emptied, what was typed is gone, and so is seeing it; the
+            // secret kept, if shown, is still.
+            Effect::new(move |_| {
+                if !typed.get() && shown.with_untracked(Option::is_none) {
+                    seeing.set(false);
+                }
+            });
+            // Something to show: what is typed, or the secret kept, if it
+            // can be read back.
+            let showable = move || typed.get() || (set && !write_only);
+            let visible = move || seeing.get() && (typed.get() || shown.with(Option::is_some));
             let reveal = {
                 let section = section.clone();
                 let name = name.clone();
                 move |_| {
-                    if shown.with_untracked(Option::is_some) {
+                    if visible() {
+                        seeing.set(false);
                         shown.set(None);
+                        return;
+                    }
+                    if typed.get_untracked() {
+                        seeing.set(true);
+                        return;
+                    }
+                    if write_only || !set {
                         return;
                     }
                     let Some(radio) = live.selected.get_untracked() else {
@@ -1281,6 +1312,7 @@ fn FieldInput(
                             daemon::section_secret(radio, node, &section, &name).await
                         {
                             let _ = shown.try_set(Some(secret.value));
+                            let _ = seeing.try_set(true);
                         }
                     });
                 }
@@ -1288,7 +1320,7 @@ fn FieldInput(
             view! {
                 <div class="pref-control secret-field">
                     <input
-                        type=move || if shown.with(Option::is_some) { "text" } else { "password" }
+                        type=move || if visible() { "text" } else { "password" }
                         autocomplete="new-password"
                         placeholder=move || {
                             if set { t_string!(i18n, secret_set) } else { t_string!(i18n, secret_unset) }
@@ -1307,17 +1339,16 @@ fn FieldInput(
                             store((!text.is_empty() && !same).then_some(Json::String(text)));
                         }
                     />
-                    {set.then(|| view! {
-                        <button
-                            type="button"
-                            class="icon-button"
-                            class:on=move || shown.with(Option::is_some)
-                            title=move || t_string!(i18n, secret_show)
-                            aria-label=move || t_string!(i18n, secret_show)
-                            on:click=reveal.clone()
-                            inner_html=move || if shown.with(Option::is_some) { EYE_OFF } else { EYE }
-                        ></button>
-                    })}
+                    <button
+                        type="button"
+                        class="icon-button"
+                        class:on=visible
+                        disabled=move || !showable()
+                        title=move || t_string!(i18n, secret_show)
+                        aria-label=move || t_string!(i18n, secret_show)
+                        on:click=reveal.clone()
+                        inner_html=move || if visible() { EYE_OFF } else { EYE }
+                    ></button>
                 </div>
             }
             .into_any()
@@ -1375,6 +1406,7 @@ mod tests {
             secret: false,
             diy_only: false,
             set: true,
+            write_only: false,
         };
         assert!(same(&json!(13), &json!(13.0)));
         assert!(same(&json!(869.618), &json!(869.618_000_1)));

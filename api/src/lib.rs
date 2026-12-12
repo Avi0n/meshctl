@@ -3542,6 +3542,10 @@ pub struct SettingsField {
     pub value: Option<serde_json::Value>,
     /// Whether it holds something: for a secret, whether one is set.
     pub set: bool,
+    /// A secret that is never read back, only written: a MeshCore node's
+    /// admin password, which its console never says.
+    #[serde(default)]
+    pub write_only: bool,
 }
 
 /// A part of the radio's configuration, or of one of its modules.

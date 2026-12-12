@@ -2437,8 +2437,9 @@ impl Radios {
         };
         // A password given is kept once it is known to be right: a room lets
         // a wrong one in to read, so there only one that lets in to more; a
-        // repeater or a sensor says nothing to a wrong one.
-        if given && (access != NodeAccess::ReadOnly || !room) {
+        // repeater or a sensor says nothing to a wrong one. None, which its
+        // access list let in by, never in place of one kept.
+        if given && !password.is_empty() && (access != NodeAccess::ReadOnly || !room) {
             self.store
                 .set_node_password(id, node, Some(&password))
                 .await?;

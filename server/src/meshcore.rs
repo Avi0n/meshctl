@@ -897,10 +897,24 @@ pub fn channel_link(
 ) -> Option<String> {
     let channel = state.channels.get(&index)?;
     let secret = state.meshcore_channels.as_ref()?.secrets.get(&index)?;
-    let name: String = form_urlencoded::byte_serialize(channel.name.as_bytes()).collect();
+    // A #name's with its `#` again, as the apps share it, kept without.
+    let name = match kind_of(&channel.name, secret) {
+        meshctl_api::MeshcoreChannelKind::Hashtag if !channel.name.starts_with('#') => {
+            format!("#{}", channel.name)
+        }
+        _ => channel.name.clone(),
+    };
+    let name: String = form_urlencoded::byte_serialize(name.as_bytes()).collect();
+    // A region by its name alone is a #name's, as the firmware takes it: a
+    // private one's `$` stays.
     let region = scope
         .filter(|s| *s != "*")
         .map(|s| {
+            let s = if s.starts_with(['#', '$']) {
+                s.to_owned()
+            } else {
+                format!("#{s}")
+            };
             let s: String = form_urlencoded::byte_serialize(s.as_bytes()).collect();
             format!("&region_scope={s}")
         })
@@ -914,6 +928,64 @@ pub fn channel_link(
 #[cfg(test)]
 mod link_tests {
     use super::*;
+
+    #[test]
+    fn a_channel_link_is_written_as_the_apps_share_it() {
+        use meshctl_core::mesh::{Channel, MeshState};
+        let mut state = MeshState::default();
+        let mut secrets = std::collections::BTreeMap::new();
+        // A #name's, kept without its `#`; and another with a secret of its
+        // own.
+        for (index, name, secret) in [
+            (1, "galicia", hashtag_secret("#galicia")),
+            (2, "Casa", [0x11; 16]),
+        ] {
+            state.channels.insert(
+                index,
+                Channel {
+                    index,
+                    name: name.into(),
+                    role: "SECONDARY".into(),
+                },
+            );
+            secrets.insert(index, secret);
+        }
+        state.meshcore_channels = Some(meshctl_core::meshcore::Channels { slots: 8, secrets });
+        let link = |index: u32, scope: Option<&str>| channel_link(&state, index, scope).unwrap();
+        // As the official #galicia's: its `#` in its name and its region.
+        assert_eq!(
+            link(1, Some("galicia")),
+            "meshcore://channel/add?name=%23galicia&secret=840c972239a5c781de274e011ff18159&region_scope=%23galicia"
+        );
+        assert_eq!(
+            link(1, None),
+            "meshcore://channel/add?name=%23galicia&secret=840c972239a5c781de274e011ff18159"
+        );
+        // Its own secret: its name as it is; a private region's `$` alone.
+        assert_eq!(
+            link(2, Some("$casa")),
+            format!(
+                "meshcore://channel/add?name=Casa&secret={}&region_scope=%24casa",
+                "11".repeat(16)
+            )
+        );
+        assert_eq!(
+            link(2, Some("*")),
+            format!(
+                "meshcore://channel/add?name=Casa&secret={}",
+                "11".repeat(16)
+            )
+        );
+        // What is written reads back the same.
+        assert_eq!(
+            parse_link(&link(1, Some("galicia"))),
+            Some(Link::Channel {
+                name: "galicia".into(),
+                secret: hashtag_secret("#galicia"),
+                scope: Some("galicia".into()),
+            })
+        );
+    }
 
     #[test]
     fn links_read_as_the_apps_share_them() {

@@ -188,8 +188,18 @@ pub fn answer(
             let room = to.kind == 3;
             let repeater = matches!(to.kind, 2 | 4);
             let ways = &to.ways;
+            // With no password, as its access list has the radio, as the
+            // firmware: whatever its passwords.
+            let listed = password
+                .is_empty()
+                .then(|| ways.acl.as_ref()?.iter().find(|(k, _)| *k == me()))
+                .flatten()
+                .map(|(_, bits)| bits & 3)
+                .filter(|role| *role > 0);
             let acl = if !ways.answers {
                 None
+            } else if let Some(role) = listed.filter(|_| room || repeater) {
+                Some(role)
             } else if (room || repeater) && password == ways.admin_password {
                 Some(3)
             } else if room && !ways.guest_password.is_empty() && password == ways.guest_password {
@@ -250,6 +260,19 @@ pub fn answer(
                     });
                 }
                 Some(acl) => {
+                    // In by the admin's password, kept in its access list
+                    // as its admin for good, as the firmware.
+                    if acl == 3
+                        && !password.is_empty()
+                        && let Some(at) = radio.contacts.iter().position(|c| c.key == key)
+                    {
+                        radio.seed_acl(at);
+                        let list = radio.contacts[at].ways.acl.get_or_insert_with(Vec::new);
+                        match list.iter_mut().find(|(k, _)| *k == me()) {
+                            Some((_, bits)) => *bits = (*bits & !3) | 3,
+                            None => list.push((me(), 3)),
+                        }
+                    }
                     if let Some(logged) = radio.keyed(&key) {
                         logged.ways.login = Some(acl);
                     }

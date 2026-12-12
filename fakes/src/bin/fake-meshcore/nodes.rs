@@ -419,7 +419,9 @@ pub fn node_neighbours(radio: &Radio, to: &Contact) -> Vec<u8> {
     for (i, contact) in heard.iter().enumerate() {
         data.extend(&contact.key[..4]);
         data.extend((u32::try_from(i).unwrap_or(0) * 900 + 30).to_le_bytes());
-        data.push(i8::try_from(28 - 8 * i).unwrap_or(0).cast_unsigned());
+        // Weaker each, down to as weak as it gets.
+        let snr = 28 - 8 * i64::try_from(i).unwrap_or(i64::MAX / 16);
+        data.push(i8::try_from(snr).unwrap_or(i8::MIN).cast_unsigned());
     }
     // And the radio itself, as one it hears.
     if itself {

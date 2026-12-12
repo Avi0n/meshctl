@@ -636,6 +636,8 @@
   "choice.path_hash_mode.2": "3 bytes (máx. 21 saltos)",
   "interval.default": "Predefinido",
   "interval.off": "Desativado",
+  "interval.continuous": "O tempo todo",
+  "interval.no_limit": "Sem limite",
   "interval.on_change": "Só quando muda",
   "interval.until_button": "Até premir o botão",
   "interval.always_on": "Sempre ligado"

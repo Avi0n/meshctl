@@ -73,7 +73,12 @@ pub fn zero(locale: Locale, id: &str) -> String {
         | "config.display.auto_screen_carousel_secs"
         | "module.external_notification.nag_timeout"
         | "module.traffic_management.position_min_interval_secs"
-        | "module.traffic_management.rate_limit_window_secs" => "interval.off",
+        | "module.traffic_management.rate_limit_window_secs"
+        | "meshcore.radio.agc_reset_interval" => "interval.off",
+        // A MeshCore node's GPS: looking all the time, or for as long as it
+        // takes the first time.
+        "meshcore.power.gps_period" => "interval.continuous",
+        "meshcore.power.gps_first_fix" => "interval.no_limit",
         "module.detection_sensor.state_broadcast_secs" => "interval.on_change",
         _ => "interval.default",
     };
@@ -284,6 +289,18 @@ mod tests {
         assert_eq!(
             zero(Locale::en, "config.power.on_battery_shutdown_after_secs"),
             "Off"
+        );
+        assert_eq!(
+            zero(Locale::es, "meshcore.power.gps_period"),
+            "Todo el tiempo"
+        );
+        assert_eq!(
+            zero(Locale::es, "meshcore.power.gps_first_fix"),
+            "Sin límite"
+        );
+        assert_eq!(
+            zero(Locale::es, "meshcore.radio.agc_reset_interval"),
+            "Desactivado"
         );
     }
 

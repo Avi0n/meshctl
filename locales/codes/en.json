@@ -244,6 +244,8 @@
   "choice.path_hash_mode.2": "3 bytes (up to 21 hops)",
   "interval.default": "Default",
   "interval.off": "Off",
+  "interval.continuous": "All the time",
+  "interval.no_limit": "No limit",
   "interval.on_change": "Only on a change",
   "interval.until_button": "Until the button is pressed",
   "interval.always_on": "Always on"

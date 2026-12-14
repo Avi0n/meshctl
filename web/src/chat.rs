@@ -3079,26 +3079,8 @@ fn Composer(peer: Peer) -> impl IntoView {
                         }
                     }
                 ></textarea>
-                <button
-                    type="button"
-                    class="icon-button emoji-toggle"
-                    class:on=move || picking.get()
-                    aria-expanded=move || picking.get().to_string()
-                    title=move || t_string!(i18n, chat_emoji)
-                    aria-label=move || t_string!(i18n, chat_emoji)
-                    inner_html=SMILE
-                    // By mouse, the field written in keeps the focus.
-                    on:mousedown=move |ev| {
-                        if !touch {
-                            ev.prevent_default();
-                        }
-                    }
-                    on:click=move |ev| {
-                        ev.stop_propagation();
-                        picking.update(|p| *p = !*p);
-                    }
-                ></button>
-                // A contact, a channel or a place to share; on Meshtastic
+                // A contact, a channel or a place to share, before the emojis
+                // as it is on their left; on Meshtastic
                 // the place is where the radio is, as its packet.
                 {move || {
                     let disabled = Signal::derive(move || !writable() || busy.get());
@@ -3120,6 +3102,25 @@ fn Composer(peer: Peer) -> impl IntoView {
                         _ => None,
                     }
                 }}
+                <button
+                    type="button"
+                    class="icon-button emoji-toggle"
+                    class:on=move || picking.get()
+                    aria-expanded=move || picking.get().to_string()
+                    title=move || t_string!(i18n, chat_emoji)
+                    aria-label=move || t_string!(i18n, chat_emoji)
+                    inner_html=SMILE
+                    // By mouse, the field written in keeps the focus.
+                    on:mousedown=move |ev| {
+                        if !touch {
+                            ev.prevent_default();
+                        }
+                    }
+                    on:click=move |ev| {
+                        ev.stop_propagation();
+                        picking.update(|p| *p = !*p);
+                    }
+                ></button>
             </div>
             <Show when=move || picking.get()>
                 <div class="emoji-popover" on:click=|ev| ev.stop_propagation()>

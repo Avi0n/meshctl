@@ -3,6 +3,12 @@
 What each release brings. Until 1.0, a release may change the interface, the
 API and the database; each one carries the database forward, as far as it can.
 
+## 0.24.3 (2026-12-14)
+
+- On the phone, a radio's icon in the heading and in the list of radios
+  sits in the middle of its button, rather than raised, and an emoji
+  picked for it is as big as on the rail.
+
 ## 0.24.2 (2026-12-14)
 
 - On MeshCore, the list of nodes' last column is called Type and sorts

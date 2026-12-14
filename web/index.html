@@ -6676,6 +6676,8 @@
       }
       .emoji-grid button:hover { background: var(--mc-raised); }
       .emoji-grid button.on { background: var(--mc-soft); }
+      /* Inside, as the grid scrolls and would cut it at its edges. */
+      .emoji-grid button:focus-visible { outline-offset: -2px; }
       .emoji-grid p { grid-column: 1 / -1; margin: 8px 0; }
 
       /* A node's lesser actions as icons where there is room; behind three

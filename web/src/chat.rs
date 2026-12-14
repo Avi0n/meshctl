@@ -1271,19 +1271,40 @@ fn Bubble(message: Message, peer: Peer, first: bool) -> impl IntoView {
     // from the room, and says who wrote it.
     let group = !mine && (matches!(peer, Peer::Channel { .. }) || message.author.is_some());
     // A sender known only by the name the message gives, as on MeshCore
-    // channels, is shown by that name. As the node becomes known, its names.
-    let from = message.author.unwrap_or(message.from);
-    let known = from != 0;
+    // channels, is shown by that name; and, once a single node known has it,
+    // as that node, even if it was heard after the message.
     let given = message.sender_name.clone();
-    let name = move || match (&given, known) {
+    let from = {
+        let given = given.clone();
+        let from = message.author.unwrap_or(message.from);
+        Memo::new(move |_| {
+            if from != 0 {
+                return from;
+            }
+            let Some(given) = given.as_deref() else {
+                return 0;
+            };
+            live.nodes.with(|nodes| {
+                let mut named = nodes
+                    .iter()
+                    .filter(|(_, n)| n.long_name.as_deref() == Some(given));
+                match (named.next(), named.next()) {
+                    (Some((num, _)), None) => *num,
+                    _ => 0,
+                }
+            })
+        })
+    };
+    let known = move || from.get() != 0;
+    let name = move || match (&given, known()) {
         (Some(name), false) => name.clone(),
-        _ => node_name(live, from),
+        _ => node_name(live, from.get()),
     };
     // Their name in their avatar's colour, made to read on the bubble.
     let author = (group && first).then(|| {
         let style = {
             let name = name.clone();
-            move || crate::mesh::avatar_style(live, from, &name())
+            move || crate::mesh::avatar_style(live, from.get(), &name())
         };
         view! { <span class="author" style=style>{name.clone()}</span> }
     });
@@ -1298,8 +1319,8 @@ fn Bubble(message: Message, peer: Peer, first: bool) -> impl IntoView {
         let short = {
             let name = name.clone();
             move || {
-                let short = if known {
-                    short_name(live, from)
+                let short = if known() {
+                    short_name(live, from.get())
                 } else {
                     String::new()
                 };
@@ -1323,11 +1344,12 @@ fn Bubble(message: Message, peer: Peer, first: bool) -> impl IntoView {
         };
         let style = {
             let name = name.clone();
-            move || crate::mesh::avatar_style(live, from, &name())
+            move || crate::mesh::avatar_style(live, from.get(), &name())
         };
         let page = move |ev: leptos::ev::MouseEvent| {
             ev.stop_propagation();
-            if known && live.nodes.with_untracked(|nodes| nodes.contains_key(&from)) {
+            let from = from.get_untracked();
+            if from != 0 && live.nodes.with_untracked(|nodes| nodes.contains_key(&from)) {
                 live.open_node(from);
             }
         };
@@ -1338,7 +1360,7 @@ fn Bubble(message: Message, peer: Peer, first: bool) -> impl IntoView {
                 style=style
                 title=name.clone()
                 aria-label=name
-                disabled=!known
+                disabled=move || !known()
                 on:click=page
             >
                 {short}

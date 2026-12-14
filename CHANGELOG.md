@@ -3,6 +3,19 @@
 What each release brings. Until 1.0, a release may change the interface, the
 API and the database; each one carries the database forward, as far as it can.
 
+## 0.24.1 (2026-12-14)
+
+- The avatar of whoever spoke on a MeshCore channel opens their page as
+  soon as a node of theirs is known, even if their advert came after the
+  message: the node was looked for only as the message came.
+- The emoji picker draws the ring of the one focused whole, also in its
+  corners, which its scrolling cut.
+- An emoji picked by mouse no longer takes the focus from the chat's
+  field: return sends, as it does there, rather than writing the emoji
+  again, and closes the emojis. Reached by tab, return still picks it.
+- Tab goes from the chat's field to the share button and then to the
+  emojis', as they stand, and not the other way round.
+
 ## 0.24.0 (2026-12-12)
 
 The remote administration of MeshCore nodes grows: their neighbours, their

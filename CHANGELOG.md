@@ -3,6 +3,13 @@
 What each release brings. Until 1.0, a release may change the interface, the
 API and the database; each one carries the database forward, as far as it can.
 
+## 0.24.2 (2026-12-14)
+
+- On MeshCore, the list of nodes' last column is called Type and sorts
+  by what each node is: companions, repeaters, rooms and sensors, by name
+  within each. It sorted by hardware, which MeshCore tells of no node but
+  the radio itself, leaving them in no order to be seen.
+
 ## 0.24.1 (2026-12-14)
 
 - The avatar of whoever spoke on a MeshCore channel opens their page as

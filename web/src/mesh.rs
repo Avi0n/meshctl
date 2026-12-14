@@ -57,9 +57,16 @@ enum Reach {
 }
 
 /// How a node sorts by a column, in its most useful order: names and
-/// hardware alphabetically, the most recently heard first, the nearest
-/// first, the best powered first. Those that do not say, last.
-fn order(column: Column, a: &Node, b: &Node, local: Option<u32>) -> std::cmp::Ordering {
+/// hardware alphabetically (on MeshCore, by what each node is), the most
+/// recently heard first, the nearest first, the best powered first. Those
+/// that do not say, last.
+fn order(
+    column: Column,
+    a: &Node,
+    b: &Node,
+    local: Option<u32>,
+    meshcore: bool,
+) -> std::cmp::Ordering {
     use std::cmp::Reverse;
     let name = |n: &Node| {
         n.long_name
@@ -101,13 +108,29 @@ fn order(column: Column, a: &Node, b: &Node, local: Option<u32>) -> std::cmp::Or
         Column::Heard => b.last_heard.cmp(&a.last_heard),
         Column::Reach => reach(a).cmp(&reach(b)),
         Column::Power => power(a).cmp(&power(b)),
+        // On MeshCore, which tells no hardware, by what each node is,
+        // and by name within each.
+        Column::Hardware if meshcore => kind(a).cmp(&kind(b)).then_with(|| name(a).cmp(&name(b))),
         Column::Hardware => hardware(a).cmp(&hardware(b)),
+    }
+}
+
+/// What a MeshCore node is, in the order the list sorts them: companions,
+/// repeaters, rooms, sensors; any other after, and the unknown last.
+fn kind(node: &Node) -> u8 {
+    match node.role.as_deref() {
+        Some("CHAT") => 0,
+        Some("REPEATER") => 1,
+        Some("ROOM") => 2,
+        Some("SENSOR") => 3,
+        None | Some("UNKNOWN") => 5,
+        Some(_) => 4,
     }
 }
 
 /// Whether a node has nothing to sort by in a column: those go last both
 /// ways.
-fn unknown(column: Column, node: &Node, local: Option<u32>) -> bool {
+fn unknown(column: Column, node: &Node, local: Option<u32>, meshcore: bool) -> bool {
     match column {
         Column::Name => false,
         Column::Heard => node.last_heard.is_none(),
@@ -118,6 +141,7 @@ fn unknown(column: Column, node: &Node, local: Option<u32>) -> bool {
                 && node.advert_hops.is_none()
         }
         Column::Power => node.battery_level.is_none(),
+        Column::Hardware if meshcore => kind(node) == 5,
         Column::Hardware => node.hw_model.is_none(),
     }
 }
@@ -253,13 +277,16 @@ fn NodeList() -> impl IntoView {
                 .collect()
         });
         match sort.get() {
-            Some((column, upright)) => nodes.sort_by(|a, b| {
-                let by = order(column, a, b, local);
-                unknown(column, a, local)
-                    .cmp(&unknown(column, b, local))
-                    .then(if upright { by } else { by.reverse() })
-                    .then(a.num.cmp(&b.num))
-            }),
+            Some((column, upright)) => {
+                let meshcore = !is_meshtastic(live);
+                nodes.sort_by(|a, b| {
+                    let by = order(column, a, b, local, meshcore);
+                    unknown(column, a, local, meshcore)
+                        .cmp(&unknown(column, b, local, meshcore))
+                        .then(if upright { by } else { by.reverse() })
+                        .then(a.num.cmp(&b.num))
+                })
+            }
             None => nodes.sort_by(|a, b| {
                 b.favorite
                     .cmp(&a.favorite)
@@ -388,7 +415,8 @@ fn NodeList() -> impl IntoView {
                         {header(Column::Heard, t!(i18n, nodes_heard).into_any())}
                         {header(Column::Reach, t!(i18n, nodes_reach).into_any())}
                         {move || is_meshtastic(live).then(|| header(Column::Power, t!(i18n, nodes_battery).into_any()))}
-                        {header(Column::Hardware, t!(i18n, nodes_hardware).into_any())}
+                        // On MeshCore, which tells no hardware, what each node is.
+                        {header(Column::Hardware, (move || if is_meshtastic(live) { t_string!(i18n, nodes_hardware) } else { t_string!(i18n, nodes_type) }).into_any())}
                         <th></th>
                     </tr>
                 </thead>
@@ -485,7 +513,13 @@ fn SortMenu(sort: Memo<Option<(Column, bool)>>) -> impl IntoView {
         ),
         (
             Some(Column::Hardware),
-            Signal::derive(move || t_string!(i18n, nodes_hardware).to_owned()),
+            Signal::derive(move || {
+                if is_meshtastic(live) {
+                    t_string!(i18n, nodes_hardware).to_owned()
+                } else {
+                    t_string!(i18n, nodes_type).to_owned()
+                }
+            }),
         ),
     ];
     view! {

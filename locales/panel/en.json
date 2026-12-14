@@ -234,6 +234,7 @@
   "nodes_hops": "Hops",
   "nodes_battery": "Power",
   "nodes_hardware": "Hardware",
+  "nodes_type": "Type",
   "nodes_sort": "Sort",
   "nodes_sort_default": "Favourites, then latest",
   "search": "Search",

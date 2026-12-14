@@ -234,6 +234,7 @@
   "nodes_hops": "Saltos",
   "nodes_battery": "Alimentación",
   "nodes_hardware": "Hardware",
+  "nodes_type": "Tipo",
   "nodes_sort": "Ordenar",
   "nodes_sort_default": "Favoritos e recentes",
   "search": "Buscar",

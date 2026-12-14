@@ -2827,6 +2827,8 @@ fn Composer(peer: Peer) -> impl IntoView {
 
     let submit = move |ev: leptos::ev::SubmitEvent| {
         ev.prevent_default();
+        // Return closes the emojis, sent or not.
+        picking.set(false);
         if !can_send() {
             return;
         }
@@ -3085,6 +3087,12 @@ fn Composer(peer: Peer) -> impl IntoView {
                     title=move || t_string!(i18n, chat_emoji)
                     aria-label=move || t_string!(i18n, chat_emoji)
                     inner_html=SMILE
+                    // By mouse, the field written in keeps the focus.
+                    on:mousedown=move |ev| {
+                        if !touch {
+                            ev.prevent_default();
+                        }
+                    }
                     on:click=move |ev| {
                         ev.stop_propagation();
                         picking.update(|p| *p = !*p);

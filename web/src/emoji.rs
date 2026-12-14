@@ -316,6 +316,18 @@ pub fn EmojiPicker(
         }
     };
 
+    // Picked by mouse, the focus stays where it was, as in the field written
+    // in, where return does what it does there; picked by keyboard, the
+    // emoji keeps it, and return picks it again. By touch, as it was.
+    let fine = web_sys::window()
+        .and_then(|w| w.match_media("(pointer: fine)").ok().flatten())
+        .is_some_and(|m| m.matches());
+    let keep_focus = move |ev: leptos::ev::MouseEvent| {
+        if fine {
+            ev.prevent_default();
+        }
+    };
+
     view! {
         <div class="emoji-picker">
             <input
@@ -347,6 +359,7 @@ pub fn EmojiPicker(
                                         class:on=on
                                         title=emoji.label.clone()
                                         aria-label=emoji.label.clone()
+                                        on:mousedown=keep_focus
                                         on:click=move |_| pick.run(unicode.clone())
                                     >
                                         {emoji.unicode.clone()}

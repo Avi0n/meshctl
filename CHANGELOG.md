@@ -3,6 +3,15 @@
 What each release brings. Until 1.0, a release may change the interface, the
 API and the database; each one carries the database forward, as far as it can.
 
+## 0.24.4 (2026-12-14)
+
+- The map's legend switches its entries on and off: a click on one takes
+  its nodes away from the map, and another brings them back. A node goes
+  once any of its entries is off, so a router two hops away goes with
+  routers and with "1–2 hops"; the radio's own, the node picked and those
+  of a route shown always stay. What is off is kept for each mesh, and the
+  legend's fold button turns to the accent while something is.
+
 ## 0.24.3 (2026-12-14)
 
 - On the phone, a radio's icon in the heading and in the list of radios

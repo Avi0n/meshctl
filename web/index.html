@@ -1057,6 +1057,11 @@
         font-weight: 700;
       }
       .radio-face.colored { background: var(--badge-on); color: var(--badge-on-ink); }
+      /* Its icon or emoji in the middle, as the rail's: a box of its own,
+         not text resting on its line, raised by the room left under it. */
+      .radio-face .pict { display: flex; }
+      .radio-face .pict svg { width: 20px; height: 20px; }
+      .radio-face .emoji { font-size: 18px; line-height: 1; font-weight: 400; }
       .radio-face .dot {
         position: absolute;
         right: -3px;

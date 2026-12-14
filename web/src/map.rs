@@ -671,6 +671,124 @@ pub fn kind(local: Option<u32>, num: u32, hops: Option<u32>, via_mqtt: bool) -> 
     }
 }
 
+/// How the map draws a node: what it colours, the icon it marks it with,
+/// and, on MeshCore, whether it rings it as heard directly.
+fn looks(
+    node: &Node,
+    local: Option<u32>,
+    meshcore: bool,
+) -> (&'static str, Option<&'static str>, bool) {
+    // With no route, as far as its adverts come from.
+    let hops = node.hops_away.or(node.advert_hops);
+    if meshcore {
+        (
+            meshcore_kind(local, node.num, node.role.as_deref()),
+            meshcore_role(node.role.as_deref()),
+            local != Some(node.num) && !node.via_mqtt && hops == Some(0),
+        )
+    } else {
+        (
+            kind(local, node.num, hops, node.via_mqtt),
+            role(node.role.as_deref()),
+            false,
+        )
+    }
+}
+
+/// The legend's entries a node is under, a bit each as the preferences
+/// keep those switched off: on Meshtastic how far it is and what it is
+/// there for, on MeshCore what it is and whether it is heard directly. The
+/// radio's own, and a MeshCore node of a kind not known, are under none.
+pub fn legend_bits(meshcore: bool, kind: &str, role: Option<&str>, direct: bool) -> u8 {
+    if meshcore {
+        let kind = match kind {
+            "companion" => LEGEND_COMPANION,
+            "repeater" => LEGEND_REPEATER,
+            "room" => LEGEND_ROOM,
+            "sensor" => LEGEND_SENSOR,
+            _ => 0,
+        };
+        kind | if direct { LEGEND_RINGED } else { 0 }
+    } else {
+        let kind = match kind {
+            "direct" => LEGEND_DIRECT,
+            "near" => LEGEND_NEAR,
+            "mid" => LEGEND_MID,
+            "far" => LEGEND_FAR,
+            _ => 0,
+        };
+        let role = match role {
+            Some("router") => LEGEND_ROUTER,
+            Some("base") => LEGEND_BASE,
+            _ => 0,
+        };
+        kind | role
+    }
+}
+
+// The legend's entries on Meshtastic, as `Preferences::map_hidden_meshtastic`
+// keeps them.
+const LEGEND_DIRECT: u8 = 1;
+const LEGEND_NEAR: u8 = 2;
+const LEGEND_MID: u8 = 4;
+const LEGEND_FAR: u8 = 8;
+const LEGEND_ROUTER: u8 = 16;
+const LEGEND_BASE: u8 = 32;
+// And on MeshCore, as `Preferences::map_hidden_meshcore` keeps them.
+const LEGEND_COMPANION: u8 = 1;
+const LEGEND_REPEATER: u8 = 2;
+const LEGEND_ROOM: u8 = 4;
+const LEGEND_SENSOR: u8 = 8;
+const LEGEND_RINGED: u8 = 16;
+
+/// The legend's entries switched off for the selected radio's mesh.
+fn legend_off(live: Live) -> u8 {
+    let meshcore = live.selected_kind() == Some(RadioKind::Meshcore);
+    live.preferences.with(|p| {
+        if meshcore {
+            p.map_hidden_meshcore
+        } else {
+            p.map_hidden_meshtastic
+        }
+    })
+}
+
+/// Whether the legend leaves a node on the map: none of the entries it is
+/// under is switched off.
+fn legend_lets(node: &Node, local: Option<u32>, meshcore: bool, off: u8) -> bool {
+    let (kind, role, direct) = looks(node, local, meshcore);
+    legend_bits(meshcore, kind, role, direct) & off == 0
+}
+
+/// An entry of the map's legend: a button that takes its nodes away from
+/// the map and back, dimmed while they are away. Kept for the mesh of the
+/// radio selected, as the entries are its own.
+#[component]
+fn LegendEntry(bit: u8, children: Children) -> impl IntoView {
+    let live = expect_context::<Live>();
+    let on = move || legend_off(live) & bit == 0;
+    view! {
+        <button
+            type="button"
+            class="legend-entry"
+            class:off=move || !on()
+            aria-pressed=move || on().to_string()
+            on:click=move |_| {
+                let meshcore = untrack(|| live.selected_kind()) == Some(RadioKind::Meshcore);
+                let mut preferences = live.preferences.get_untracked();
+                if meshcore {
+                    preferences.map_hidden_meshcore ^= bit;
+                } else {
+                    preferences.map_hidden_meshtastic ^= bit;
+                }
+                live.prefer(preferences);
+            }
+        >
+            {children()}
+        </button>
+    }
+}
+
 /// How many of the selected radio's nodes say where they are.
 pub fn placed(live: Live) -> usize {
     live.nodes
@@ -708,10 +826,13 @@ pub fn shown(live: Live) -> usize {
         .status
         .with(|s| s.as_ref()?.local.as_ref().map(|l| l.num));
     let max_age = max_age_of(live);
+    let meshcore = live.selected_kind() == Some(RadioKind::Meshcore);
+    let off = legend_off(live);
     live.nodes.with(|nodes| {
         nodes
             .values()
             .filter(|n| heard_lately(n, now, local, None, max_age))
+            .filter(|n| local == Some(n.num) || legend_lets(n, local, meshcore, off))
             .count()
     })
 }
@@ -1013,8 +1134,32 @@ pub fn MapView() -> impl IntoView {
         selected
     });
 
-    // Drawn again whenever the nodes, the pick, the time, the colours or the
-    // language change.
+    // The nodes of the route shown, or of the one being picked, those that
+    // can be: kept on the map whatever its legend leaves out, as the route
+    // is drawn between them.
+    let route_nodes = Memo::new(move |_| {
+        if let Some(picked) = crate::route_edit::picked(live) {
+            return picked.nodes;
+        }
+        live.map_route
+            .get()
+            .and_then(|num| {
+                let traceroute = picked_trace(live, num).or_else(|| shown_traces(live, num).1)?;
+                Some(
+                    traceroute
+                        .towards
+                        .iter()
+                        .chain(&traceroute.back)
+                        .filter_map(|hop| hop.node)
+                        .chain([num])
+                        .collect::<Vec<u32>>(),
+                )
+            })
+            .unwrap_or_default()
+    });
+
+    // Drawn again whenever the nodes, the pick, the time, the colours, the
+    // legend or the language change.
     Effect::new(move |_| {
         if element.get().is_none() {
             return;
@@ -1081,15 +1226,22 @@ pub fn MapView() -> impl IntoView {
             advert: t_string!(i18n, map_advert_fact).to_owned(),
             advert_direct: t_string!(i18n, map_advert_fact_direct).to_owned(),
         };
+        let off = legend_off(live);
+        let route_nodes = route_nodes.get();
+        let meshcore = !traceable;
         let mut markers: Vec<Marker> = live.nodes.with(|nodes| {
             nodes
                 .values()
                 .filter(|n| heard_lately(n, now, local, picked, max_age))
+                .filter(|n| {
+                    local == Some(n.num)
+                        || picked == Some(n.num)
+                        || route_nodes.contains(&n.num)
+                        || legend_lets(n, local, meshcore, off)
+                })
                 .filter_map(|n| {
                     let position = n.position.as_ref()?;
-                    // With no route, as far as its adverts come from.
-                    let hops = n.hops_away.or(n.advert_hops);
-                    let meshcore = !traceable;
+                    let (kind, role, direct) = looks(n, local, meshcore);
                     Some(Marker {
                         num: n.num,
                         id: n.id.clone(),
@@ -1100,17 +1252,9 @@ pub fn MapView() -> impl IntoView {
                         facts: facts(n, now, &fact_labels),
                         lat: position.latitude,
                         lon: position.longitude,
-                        kind: if meshcore {
-                            meshcore_kind(local, n.num, n.role.as_deref())
-                        } else {
-                            kind(local, n.num, hops, n.via_mqtt)
-                        },
-                        role: if meshcore {
-                            meshcore_role(n.role.as_deref())
-                        } else {
-                            role(n.role.as_deref())
-                        },
-                        direct: meshcore && local != Some(n.num) && !n.via_mqtt && hops == Some(0),
+                        kind,
+                        role,
+                        direct,
                         selected: picked == Some(n.num),
                         route: route_button(n.num),
                         retrace: matches!(route_button(n.num), Some("show" | "hide")),
@@ -1374,6 +1518,9 @@ pub fn MapView() -> impl IntoView {
                 // Folds the legend away into itself, for more map, and back.
                 <button
                     class="map-legend-toggle"
+                    // In the accent while some entry is switched off, the map
+                    // not showing all it could: folded, it says so still.
+                    class:marked=move || legend_off(live) != 0
                     aria-expanded=move || (!folded()).to_string()
                     aria-label=move || {
                         if folded() {
@@ -1411,34 +1558,34 @@ pub fn MapView() -> impl IntoView {
                             if live.selected_kind() == Some(RadioKind::Meshcore) {
                                 return view! {
                                     <span><i class="local"></i>{t!(i18n, map_local)}</span>
-                                    <span><i class="companion"></i>{t!(i18n, map_companion)}</span>
-                                    <span>
+                                    <LegendEntry bit=LEGEND_COMPANION><i class="companion"></i>{t!(i18n, map_companion)}</LegendEntry>
+                                    <LegendEntry bit=LEGEND_REPEATER>
                                         <i class="repeater"></i>
                                         <b class="icon router"></b>
                                         {t!(i18n, map_repeater)}
-                                    </span>
-                                    <span>
+                                    </LegendEntry>
+                                    <LegendEntry bit=LEGEND_ROOM>
                                         <i class="room"></i>
                                         <b class="icon room"></b>
                                         {t!(i18n, map_room)}
-                                    </span>
-                                    <span>
+                                    </LegendEntry>
+                                    <LegendEntry bit=LEGEND_SENSOR>
                                         <i class="sensor"></i>
                                         <b class="icon sensor"></b>
                                         {t!(i18n, map_sensor)}
-                                    </span>
-                                    <span><i class="ringed"></i>{t!(i18n, map_direct)}</span>
+                                    </LegendEntry>
+                                    <LegendEntry bit=LEGEND_RINGED><i class="ringed"></i>{t!(i18n, map_direct)}</LegendEntry>
                                 }
                                     .into_any();
                             }
                             view! {
                                 <span><i class="local"></i>{t!(i18n, map_local)}</span>
-                                <span><i class="direct"></i>{t!(i18n, map_direct)}</span>
-                                <span><i class="near"></i>{t!(i18n, map_near)}</span>
-                                <span><i class="mid"></i>{t!(i18n, map_mid)}</span>
-                                <span><i class="far"></i>{t!(i18n, map_far)}</span>
-                                <span><b class="icon router"></b>{t!(i18n, map_router)}</span>
-                                <span><b class="icon base"></b>{t!(i18n, map_base)}</span>
+                                <LegendEntry bit=LEGEND_DIRECT><i class="direct"></i>{t!(i18n, map_direct)}</LegendEntry>
+                                <LegendEntry bit=LEGEND_NEAR><i class="near"></i>{t!(i18n, map_near)}</LegendEntry>
+                                <LegendEntry bit=LEGEND_MID><i class="mid"></i>{t!(i18n, map_mid)}</LegendEntry>
+                                <LegendEntry bit=LEGEND_FAR><i class="far"></i>{t!(i18n, map_far)}</LegendEntry>
+                                <LegendEntry bit=LEGEND_ROUTER><b class="icon router"></b>{t!(i18n, map_router)}</LegendEntry>
+                                <LegendEntry bit=LEGEND_BASE><b class="icon base"></b>{t!(i18n, map_base)}</LegendEntry>
                             }
                                 .into_any()
                         }
@@ -1750,6 +1897,26 @@ mod tests {
         assert_eq!(meshcore_role(Some("ROOM")), Some("room"));
         assert_eq!(meshcore_role(Some("SENSOR")), Some("sensor"));
         assert_eq!(meshcore_role(Some("CHAT")), None);
+    }
+
+    #[test]
+    fn the_legend_takes_a_node_away_by_any_of_its_entries() {
+        // A router two hops away goes with its distance and with routers.
+        let bits = legend_bits(false, "near", Some("router"), false);
+        assert_eq!(bits, LEGEND_NEAR | LEGEND_ROUTER);
+        assert_ne!(bits & LEGEND_ROUTER, 0);
+        assert_eq!(bits & (LEGEND_DIRECT | LEGEND_BASE), 0);
+        // The radio's own is under none.
+        assert_eq!(legend_bits(false, "local", None, false), 0);
+        assert_eq!(legend_bits(true, "local", Some("router"), false), 0);
+        // On MeshCore, what it is and whether it is heard directly.
+        assert_eq!(
+            legend_bits(true, "repeater", Some("router"), true),
+            LEGEND_REPEATER | LEGEND_RINGED
+        );
+        // A kind not known goes only with those heard directly.
+        assert_eq!(legend_bits(true, "far", None, false), 0);
+        assert_eq!(legend_bits(true, "far", None, true), LEGEND_RINGED);
     }
 
     #[test]

@@ -3968,6 +3968,13 @@ pub struct Preferences {
     pub map_colors: MapColors,
     /// Whether the map's legend is folded away, for more map.
     pub map_legend_folded: bool,
+    /// Which of the map's legend entries are switched off on Meshtastic, their
+    /// nodes away from it, a bit each: heard directly 1, one or two hops 2,
+    /// three or four 4, further 8, routers 16, base stations 32.
+    pub map_hidden_meshtastic: u8,
+    /// The same on MeshCore: companions 1, repeaters 2, rooms 4, sensors 8,
+    /// those heard directly 16.
+    pub map_hidden_meshcore: u8,
     /// The interface's language; none for the browser's.
     pub language: Option<Language>,
     /// How the nodes list is sorted; none for favourites first, then the
@@ -4173,7 +4180,7 @@ mod tests {
         );
         assert_eq!(
             serde_json::to_string(&Preferences::default()).unwrap(),
-            r#"{"theme":"system","accent":"amber","map_engine":"png","map_theme":"page","map_colors":"full","map_legend_folded":false,"language":null,"nodes_sort":null,"telemetry_window":null,"telemetry_folded":0,"packets_with_own":false,"sections_folded":0,"no_link_previews":false,"coverage_sites_hidden":false,"coverage_nodes_hidden":false}"#
+            r#"{"theme":"system","accent":"amber","map_engine":"png","map_theme":"page","map_colors":"full","map_legend_folded":false,"map_hidden_meshtastic":0,"map_hidden_meshcore":0,"language":null,"nodes_sort":null,"telemetry_window":null,"telemetry_folded":0,"packets_with_own":false,"sections_folded":0,"no_link_previews":false,"coverage_sites_hidden":false,"coverage_nodes_hidden":false}"#
         );
     }
 

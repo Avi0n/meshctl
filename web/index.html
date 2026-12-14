@@ -2866,6 +2866,31 @@
       .map-legend.folded .map-legend-toggle { width: 34px; height: 34px; }
       .map-legend.folded .map-legend-toggle svg { transform: rotate(180deg); }
       .map-legend span { display: flex; align-items: center; gap: 6px; }
+      /* Each kind of node a button, which takes them away from the map and
+         back: dimmed and struck through while they are away. */
+      .map-legend .legend-entry {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin: -2px -5px;
+        padding: 2px 5px;
+        border: 0;
+        border-radius: 6px;
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        cursor: pointer;
+      }
+      .map-legend .legend-entry:hover { background: var(--mc-raised); color: var(--mc-text); }
+      .map-legend .legend-entry.off { opacity: 0.45; text-decoration: line-through; }
+      /* Room for a finger on a touch screen. */
+      @media (pointer: coarse) {
+        .map-legend-items { gap: 2px 14px; }
+        .map-legend .legend-entry { min-height: 32px; }
+      }
+      /* Something switched off: the button that folds the legend away, in
+         the accent, says so, folded too. */
+      .map-legend-toggle.marked { color: var(--mc-primary); }
       .map-legend i { width: 10px; height: 10px; border-radius: 50%; background: var(--mc-pin-far); }
       .map-legend i.local { background: var(--mc-pin-local); }
       .map-legend i.direct { background: var(--mc-pin-direct); }
